@@ -138,13 +138,22 @@ class MarkdownFormatter {
     final replacement = updatedLines.join('\n');
     final newText = text.replaceRange(lineStart, lineEnd, replacement);
     final delta = replacement.length - block.length;
-    final newCursor = math.max(lineStart, sel.end + delta);
+    final TextSelection nextSelection;
+    if (sel.isCollapsed) {
+      final newCursor = math.max(lineStart, sel.end + delta);
+      nextSelection = TextSelection.collapsed(
+        offset: math.min(newText.length, newCursor),
+      );
+    } else {
+      nextSelection = TextSelection(
+        baseOffset: lineStart,
+        extentOffset: lineStart + replacement.length,
+      );
+    }
 
     return value.copyWith(
       text: newText,
-      selection: TextSelection.collapsed(
-        offset: math.min(newText.length, newCursor),
-      ),
+      selection: nextSelection,
       composing: TextRange.empty,
     );
   }
