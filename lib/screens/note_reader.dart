@@ -1,10 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/screens/edit_note.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/theme/app_theme.dart';
 import 'package:notes/theme/markdown_style.dart';
+import 'package:notes/widgets/note_color_picker.dart';
 
 class NoteReader extends StatefulWidget {
   final AppServices services;
@@ -21,6 +23,8 @@ class NoteReader extends StatefulWidget {
 }
 
 class _NoteReaderState extends State<NoteReader> {
+  bool _showColorPicker = false;
+
   Future<void> _exportMarkdownFile(Note note) async {
     try {
       final savedUri = await widget.services.files.exportMarkdown(
@@ -40,6 +44,25 @@ class _NoteReaderState extends State<NoteReader> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error exporting note: $e')),
+      );
+    }
+  }
+
+  Future<void> _copyMarkdown(Note note) async {
+    await Clipboard.setData(ClipboardData(text: note.content));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Markdown copied to clipboard.')),
+    );
+  }
+
+  Future<void> _updateQuickFields(Note updated) async {
+    try {
+      await widget.services.notes.updateNote(updated);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to update note: $e')),
       );
     }
   }
@@ -70,6 +93,7 @@ class _NoteReaderState extends State<NoteReader> {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final tokens = MonochromeTokens.of(context);
 
     return StreamBuilder<Note?>(
       stream: widget.services.notes.watchNote(widget.initialNote.id),
@@ -77,6 +101,9 @@ class _NoteReaderState extends State<NoteReader> {
       builder: (context, snapshot) {
         final note = snapshot.data ?? widget.initialNote;
         final surface = NotePalette.resolve(note.color, brightness);
+        final readLabel = note.readingMinutes == 0
+            ? '0 min read'
+            : '${note.readingMinutes} min read';
 
         return Scaffold(
           backgroundColor: surface.background,
@@ -85,6 +112,41 @@ class _NoteReaderState extends State<NoteReader> {
             foregroundColor: surface.textPrimary,
             iconTheme: IconThemeData(color: surface.textPrimary),
             actions: [
+              Tooltip(
+                message: 'Background Color',
+                child: IconButton(
+                  onPressed: () =>
+                      setState(() => _showColorPicker = !_showColorPicker),
+                  icon: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: surface.background,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: _showColorPicker
+                            ? tokens.accent
+                            : tokens.strongBorder,
+                        width: _showColorPicker ? 2 : 1.4,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  note.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                ),
+                tooltip: note.isPinned ? 'Unpin' : 'Pin',
+                onPressed: () => _updateQuickFields(
+                  note.copyWith(isPinned: !note.isPinned),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.copy_outlined),
+                tooltip: 'Copy Markdown',
+                onPressed: () => _copyMarkdown(note),
+              ),
               IconButton(
                 icon: const Icon(Icons.file_download_outlined),
                 tooltip: 'Export Markdown',
@@ -125,27 +187,95 @@ class _NoteReaderState extends State<NoteReader> {
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(20),
+          body: Column(
             children: [
-              Text(
-                note.title,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: surface.textPrimary,
-                      fontWeight: FontWeight.w700,
+              if (_showColorPicker)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: surface.elevated,
+                    border: Border(
+                      top: BorderSide(color: surface.border),
+                      bottom: BorderSide(color: surface.border),
                     ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                note.date,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: surface.textMuted,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Background',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(color: surface.textMuted),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: NoteColorPicker(
+                              selectedColor: note.color,
+                              onColorSelected: (color) {
+                                _updateQuickFields(note.copyWith(color: color));
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-              ),
-              const SizedBox(height: 24),
-              MarkdownBody(
-                data: note.content,
-                styleSheet: buildEditorialMarkdownStyle(context, surface),
+                  ),
+                ),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: SelectionArea(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+                        children: [
+                          Text(
+                            note.title,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(
+                                  color: surface.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.4,
+                                ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            [
+                              note.date,
+                              '${note.wordCount} ${note.wordCount == 1 ? 'word' : 'words'}',
+                              readLabel,
+                              if (note.category.isNotEmpty) note.category,
+                            ].join('   |   '),
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(color: surface.textMuted),
+                          ),
+                          const SizedBox(height: 20),
+                          Divider(color: surface.border),
+                          const SizedBox(height: 20),
+                          MarkdownBody(
+                            data: note.content,
+                            selectable: false,
+                            styleSheet:
+                                buildEditorialMarkdownStyle(context, surface),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
