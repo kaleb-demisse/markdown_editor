@@ -9,7 +9,10 @@ import 'package:notes/screens/home_screen.dart';
 import 'package:notes/screens/log_in.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
+import 'package:notes/services/local_notes_service.dart';
+import 'package:notes/services/local_notes_store.dart';
 import 'package:notes/services/notes_service.dart';
+import 'package:notes/services/workspace_notes_service.dart';
 import 'package:notes/theme/app_theme.dart';
 import 'package:notes/theme/theme_controller.dart';
 import 'package:notes/widgets/markdown_editor_view.dart';
@@ -417,11 +420,20 @@ void main() {
   });
 
   testWidgets(
-      'MyApp AuthGate transitions to HomeScreen after Sign Up, Log Out, and Sign In',
+      'MyApp starts in Guest Workspace without sign-in, then transitions on Sign Up, Log Out, and Sign In',
       (tester) async {
+    final store = await LocalNotesStore.openInMemory(dbName: 'guest_flow.db');
+    addTearDown(store.close);
+    final auth = _FakeAuthService(initialUser: null);
+    final remote = _FakeNotesService();
     final services = AppServices(
-      auth: _FakeAuthService(initialUser: null),
-      notes: _FakeNotesService(),
+      auth: auth,
+      localStore: store,
+      notes: WorkspaceNotesService(
+        auth: auth,
+        local: LocalNotesService(store),
+        remote: remote,
+      ),
     );
     final themeController = ThemeController(initialMode: ThemeMode.light);
 
@@ -430,6 +442,32 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Launches straight into HomeScreen (guest mode) without a login wall.
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('No notes yet'), findsOneWidget);
+
+    // Create a local guest note while signed out.
+    await tester.tap(find.byTooltip('New Note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.bySemanticsLabel('Note Title').first, 'Guest Draft');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Start writing in Markdown...'),
+      'Saved locally offline',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Guest Draft'), findsOneWidget);
+
+    // Open Settings while signed out -> shows Local Workspace & Sign in action.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local Workspace'), findsOneWidget);
+    expect(find.text('Sign in or create account'), findsOneWidget);
+    expect(find.text('Log out'), findsNothing);
+
+    await tester.tap(find.text('Sign in or create account'));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
@@ -461,7 +499,7 @@ void main() {
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Pinned Architecture'), findsOneWidget);
 
-    // Log out from Settings -> confirm dialog -> returns to Sign In.
+    // Log out from Settings -> returns to guest HomeScreen cleanly.
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('newuser@example.com'), findsOneWidget);
@@ -470,9 +508,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ElevatedButton, 'Log Out'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('Guest Draft'), findsOneWidget);
 
-    // Sign in -> must immediately enter HomeScreen again.
+    // Sign in again -> opens signed-in workspace.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in or create account'));
+    await tester.pumpAndSettle();
+
     await tester.enterText(
       find.widgetWithText(TextField, 'you@example.com'),
       'newuser@example.com',

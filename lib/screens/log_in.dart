@@ -114,7 +114,7 @@ class _LoginState extends State<Login> {
       widget.onSwitchToSignUp!();
       return;
     }
-    Navigator.push(
+    Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (context) => SignUp(
@@ -129,8 +129,18 @@ class _LoginState extends State<Login> {
   Widget build(BuildContext context) {
     final tokens = MonochromeTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canPop = Navigator.canPop(context);
 
     return Scaffold(
+      appBar: canPop
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              leading: IconButton(
+                icon: Icon(Icons.arrow_back_rounded, color: tokens.textPrimary),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

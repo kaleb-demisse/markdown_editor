@@ -24,8 +24,8 @@ class EditNote extends StatelessWidget {
       initialPinned: note.isPinned,
       initialCategory: note.category,
       onSave: (draft) async {
-        final user = services.auth.currentUser;
-        if (user == null || note.userId != user.uid) {
+        final workspaceId = services.activeWorkspaceUserId;
+        if (note.userId != workspaceId) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Not authorized to edit this note.')),
           );

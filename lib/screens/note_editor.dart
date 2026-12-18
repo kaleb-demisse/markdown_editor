@@ -17,16 +17,10 @@ class NoteEditor extends StatelessWidget {
       dateLabel: today,
       initialColor: Note.defaultColorIndex,
       onSave: (draft) async {
-        final user = services.auth.currentUser;
-        if (user == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please sign in to save notes.')),
-          );
-          return false;
-        }
+        final workspaceId = services.activeWorkspaceUserId;
         try {
           await services.notes.createNote(
-            userId: user.uid,
+            userId: workspaceId,
             title: draft.title,
             content: draft.content,
             color: draft.color,

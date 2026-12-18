@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:notes/models/note.dart';
+import 'package:notes/screens/log_in.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
 import 'package:notes/theme/app_theme.dart';
@@ -147,12 +148,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _openSignIn() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Login(
+          services: widget.services,
+          themeController: widget.themeController,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = widget.services.auth.currentUser;
-    final String email = user?.email ?? 'Unknown';
+    final bool isGuest = user == null;
+    final String workspaceId = user?.uid ?? Note.guestUserId;
+    final String headerTitle = isGuest
+        ? 'Local Workspace'
+        : (user.email?.isNotEmpty == true ? user.email! : 'Signed-in Account');
     final String initial =
-        email.trim().isNotEmpty ? email.trim()[0].toUpperCase() : 'U';
+        headerTitle.trim().isNotEmpty ? headerTitle.trim()[0].toUpperCase() : 'U';
     final tokens = MonochromeTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -195,7 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // ── User Info ─────────────────────────────────
+                          // ── Workspace / User Info ─────────────────────
                           Row(
                             children: [
                               Container(
@@ -207,14 +224,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   border: Border.all(color: tokens.border),
                                 ),
                                 alignment: Alignment.center,
-                                child: Text(
-                                  initial,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.textPrimary,
-                                  ),
-                                ),
+                                child: isGuest
+                                    ? Icon(
+                                        Icons.folder_outlined,
+                                        size: 20,
+                                        color: tokens.textPrimary,
+                                      )
+                                    : Text(
+                                        initial,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: tokens.textPrimary,
+                                        ),
+                                      ),
                               ),
                               const SizedBox(width: 14),
                               Expanded(
@@ -222,7 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      email,
+                                      headerTitle,
                                       style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w600,
@@ -233,28 +256,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     const SizedBox(height: 2),
-                                    if (user != null)
-                                      StreamBuilder<List<Note>>(
-                                        stream: widget.services.notes
-                                            .watchNotes(user.uid),
-                                        builder: (context, snapshot) {
-                                          final notes =
-                                              snapshot.data ?? const [];
-                                          final totalWords = notes.fold<int>(
-                                            0,
-                                            (sum, n) => sum + n.wordCount,
-                                          );
-                                          return Text(
-                                            '${notes.length} ${notes.length == 1 ? 'note' : 'notes'}, $totalWords ${totalWords == 1 ? 'word' : 'words'}',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              color: tokens.textMuted,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          );
-                                        },
-                                      ),
+                                    StreamBuilder<List<Note>>(
+                                      stream: widget.services.notes
+                                          .watchNotes(workspaceId),
+                                      builder: (context, snapshot) {
+                                        final notes = snapshot.data ?? const [];
+                                        final totalWords = notes.fold<int>(
+                                          0,
+                                          (sum, n) => sum + n.wordCount,
+                                        );
+                                        final stats =
+                                            '${notes.length} ${notes.length == 1 ? 'note' : 'notes'}, $totalWords ${totalWords == 1 ? 'word' : 'words'}';
+                                        return Text(
+                                          isGuest
+                                              ? '$stats on this device'
+                                              : stats,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: tokens.textMuted,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        );
+                                      },
+                                    ),
                                   ],
                                 ),
                               ),
@@ -317,23 +342,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           const SizedBox(height: 8),
 
-                          _SettingsActionRow(
-                            icon: Icons.lock_outline_rounded,
-                            label: 'Reset password via email',
-                            tokens: tokens,
-                            onTap: () => _sendPasswordReset(user?.email),
-                          ),
-                          _SettingsActionRow(
-                            icon: Icons.delete_outline_rounded,
-                            label: 'Delete account',
-                            tokens: tokens,
-                            destructive: true,
-                            onTap: _deleteAccount,
-                          ),
+                          if (isGuest)
+                            _SettingsActionRow(
+                              icon: Icons.login_rounded,
+                              label: 'Sign in or create account',
+                              subtitle: 'Sync notes with your cloud account',
+                              tokens: tokens,
+                              onTap: _openSignIn,
+                            )
+                          else ...[
+                            _SettingsActionRow(
+                              icon: Icons.lock_outline_rounded,
+                              label: 'Reset password via email',
+                              tokens: tokens,
+                              onTap: () => _sendPasswordReset(user.email),
+                            ),
+                            _SettingsActionRow(
+                              icon: Icons.delete_outline_rounded,
+                              label: 'Delete account',
+                              tokens: tokens,
+                              destructive: true,
+                              onTap: _deleteAccount,
+                            ),
+                          ],
 
                           const Spacer(),
-                          const SizedBox(height: 20),
-                          _buildLogoutButton(tokens, isDark),
+                          if (!isGuest) ...[
+                            const SizedBox(height: 20),
+                            _buildLogoutButton(tokens, isDark),
+                          ],
                           const SizedBox(height: 8),
                         ],
                       ),
@@ -508,6 +545,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 class _SettingsActionRow extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String? subtitle;
   final MonochromeTokens tokens;
   final VoidCallback onTap;
   final bool destructive;
@@ -515,6 +553,7 @@ class _SettingsActionRow extends StatelessWidget {
   const _SettingsActionRow({
     required this.icon,
     required this.label,
+    this.subtitle,
     required this.tokens,
     required this.onTap,
     this.destructive = false,
@@ -535,13 +574,28 @@ class _SettingsActionRow extends StatelessWidget {
             Icon(icon, size: 19, color: iconColor),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: fg,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             Icon(

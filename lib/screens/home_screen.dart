@@ -49,15 +49,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _importMarkdownFile() async {
-    final user = widget.services.auth.currentUser;
-    if (user == null) return;
+    final workspaceId = widget.services.activeWorkspaceUserId;
 
     try {
       final imported = await widget.services.files.pickAndReadMarkdown();
       if (imported == null) return;
 
       await widget.services.notes.createNote(
-        userId: user.uid,
+        userId: workspaceId,
         title: imported.title,
         content: imported.content.trim(),
         color: Note.defaultColorIndex,
@@ -194,7 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = widget.services.auth.currentUser;
+    final workspaceId = widget.services.activeWorkspaceUserId;
     final tokens = MonochromeTokens.of(context);
 
     return Shortcuts(
@@ -271,11 +270,9 @@ class _HomeScreenState extends State<HomeScreen> {
               constraints: const BoxConstraints(maxWidth: 1200),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: user == null
-                    ? const Center(child: Text('Not signed in'))
-                    : StreamBuilder<List<Note>>(
-                        stream: widget.services.notes.watchNotes(user.uid),
-                        builder: (context, snapshot) {
+                child: StreamBuilder<List<Note>>(
+                  stream: widget.services.notes.watchNotes(workspaceId),
+                  builder: (context, snapshot) {
                           if (snapshot.connectionState ==
                                   ConnectionState.waiting &&
                               !snapshot.hasData) {

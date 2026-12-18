@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:notes/screens/log_in.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
 import 'package:notes/theme/app_theme.dart';
@@ -86,17 +87,33 @@ class _SignUpState extends State<SignUp> {
       widget.onSwitchToSignIn!();
       return;
     }
-    if (Navigator.canPop(context)) {
-      Navigator.pop(context);
-    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Login(
+          services: widget.services,
+          themeController: widget.themeController,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = MonochromeTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canPop = Navigator.canPop(context);
 
     return Scaffold(
+      appBar: canPop
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              leading: IconButton(
+                icon: Icon(Icons.arrow_back_rounded, color: tokens.textPrimary),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

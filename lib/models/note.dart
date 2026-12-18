@@ -1,8 +1,43 @@
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
-/// Represents a Markdown note persisted in Cloud Firestore.
+/// Sync lifecycle state for locally persisted note records.
+enum SyncStatus {
+  localOnly,
+  synced,
+  pendingCreate,
+  pendingUpdate,
+  pendingDelete;
+
+  static SyncStatus fromName(String? raw) {
+    for (final value in SyncStatus.values) {
+      if (value.name == raw) return value;
+    }
+    return SyncStatus.localOnly;
+  }
+}
+
+/// Generates 20-character Firestore-compatible random document IDs on-device so
+/// offline creations and remote uploads share identical document IDs.
+class NoteIdGenerator {
+  static const String _alphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  static final Random _random = Random.secure();
+
+  static String generate() {
+    final buffer = StringBuffer();
+    for (var i = 0; i < 20; i++) {
+      buffer.write(_alphabet[_random.nextInt(_alphabet.length)]);
+    }
+    return buffer.toString();
+  }
+}
+
+/// Represents a Markdown note persisted locally and/or in Cloud Firestore.
 class Note {
   static const int defaultColorIndex = -1;
+  static const String guestUserId = '__guest__';
 
   final String id;
   final String userId;
@@ -54,8 +89,8 @@ class Note {
     );
   }
 
-  /// Parses a note from a FlutterFire map snapshot safely, preserving
-  /// backward compatibility with legacy documents lacking timestamps or pins.
+  /// Parses a note from a FlutterFire or local JSON map snapshot safely,
+  /// preserving backward compatibility with legacy documents.
   factory Note.fromMap(String id, Map<String, dynamic> data) {
     final String dateStr = (data['date'] as String?) ?? '';
     final DateTime fallbackDate = _parseDateFallback(dateStr);
@@ -119,6 +154,11 @@ class Note {
       'category': category,
     };
   }
+
+  Map<String, dynamic> toLocalJson() => {
+        'id': id,
+        ...toFirestoreMap(),
+      };
 
   Map<String, dynamic> toFirestoreRestFields() {
     return {
@@ -202,5 +242,66 @@ class Note {
     final parsed = DateTime.tryParse(dateStr);
     if (parsed != null) return parsed;
     return DateTime.fromMillisecondsSinceEpoch(0);
+  }
+}
+
+/// Local database entry pairing a [Note] with offline sync metadata.
+class LocalNoteRecord {
+  final Note note;
+  final SyncStatus syncStatus;
+  final DateTime? lastSyncedAt;
+  final bool isDeleted;
+
+  const LocalNoteRecord({
+    required this.note,
+    required this.syncStatus,
+    this.lastSyncedAt,
+    this.isDeleted = false,
+  });
+
+  bool get isPendingSync =>
+      syncStatus == SyncStatus.pendingCreate ||
+      syncStatus == SyncStatus.pendingUpdate ||
+      syncStatus == SyncStatus.pendingDelete;
+
+  LocalNoteRecord copyWith({
+    Note? note,
+    SyncStatus? syncStatus,
+    DateTime? lastSyncedAt,
+    bool clearLastSyncedAt = false,
+    bool? isDeleted,
+  }) {
+    return LocalNoteRecord(
+      note: note ?? this.note,
+      syncStatus: syncStatus ?? this.syncStatus,
+      lastSyncedAt:
+          clearLastSyncedAt ? null : (lastSyncedAt ?? this.lastSyncedAt),
+      isDeleted: isDeleted ?? this.isDeleted,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'id': note.id,
+        'note': note.toLocalJson(),
+        'syncStatus': syncStatus.name,
+        'lastSyncedAt': lastSyncedAt?.toUtc().toIso8601String(),
+        'isDeleted': isDeleted,
+      };
+
+  factory LocalNoteRecord.fromJson(String keyId, Map<String, Object?> json) {
+    final rawNote = json['note'];
+    final noteMap = rawNote is Map
+        ? rawNote.map((k, v) => MapEntry(k.toString(), v))
+        : <String, dynamic>{};
+    final noteId = (noteMap['id'] as String?) ?? keyId;
+    final lastSyncedRaw = json['lastSyncedAt'] as String?;
+
+    return LocalNoteRecord(
+      note: Note.fromMap(noteId, noteMap),
+      syncStatus: SyncStatus.fromName(json['syncStatus'] as String?),
+      lastSyncedAt:
+          lastSyncedRaw != null ? DateTime.tryParse(lastSyncedRaw) : null,
+      isDeleted: json['isDeleted'] == true,
+    );
   }
 }

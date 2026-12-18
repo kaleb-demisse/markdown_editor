@@ -1,9 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:notes/models/note.dart';
 import 'package:notes/screens/home_screen.dart';
-import 'package:notes/screens/log_in.dart';
-import 'package:notes/screens/sign_up.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
 import 'package:notes/theme/app_theme.dart';
@@ -45,7 +44,7 @@ class _MyAppState extends State<MyApp> {
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: widget.themeController.themeMode,
-          home: AuthGate(
+          home: WorkspaceGate(
             services: widget.services,
             themeController: widget.themeController,
             navigatorKey: _navigatorKey,
@@ -56,14 +55,14 @@ class _MyAppState extends State<MyApp> {
   }
 }
 
-/// Keeps auth-state routing mounted at the root route so switching between
-/// Sign In and Sign Up never replaces or unmounts the auth listener.
-class AuthGate extends StatefulWidget {
+/// Root workspace host allowing immediate offline guest usage and seamless
+/// transitions when signing in or out later.
+class WorkspaceGate extends StatefulWidget {
   final AppServices services;
   final ThemeController themeController;
   final GlobalKey<NavigatorState>? navigatorKey;
 
-  const AuthGate({
+  const WorkspaceGate({
     super.key,
     required this.services,
     required this.themeController,
@@ -71,13 +70,12 @@ class AuthGate extends StatefulWidget {
   });
 
   @override
-  State<AuthGate> createState() => _AuthGateState();
+  State<WorkspaceGate> createState() => _WorkspaceGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
+class _WorkspaceGateState extends State<WorkspaceGate> {
   StreamSubscription<AuthUser?>? _authSub;
   AuthUser? _currentUser;
-  bool _showSignUp = false;
 
   @override
   void initState() {
@@ -89,9 +87,6 @@ class _AuthGateState extends State<AuthGate> {
       final nextUid = user?.uid;
       setState(() {
         _currentUser = user;
-        if (user == null && previousUid != null) {
-          _showSignUp = false;
-        }
       });
       if (previousUid != nextUid) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -109,27 +104,12 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    final user = _currentUser;
-    if (user != null) {
-      return HomeScreen(
-        key: ValueKey('home_${user.uid}'),
-        services: widget.services,
-        themeController: widget.themeController,
-      );
-    }
+    final workspaceId = _currentUser?.uid ?? Note.guestUserId;
 
-    if (_showSignUp) {
-      return SignUp(
-        services: widget.services,
-        themeController: widget.themeController,
-        onSwitchToSignIn: () => setState(() => _showSignUp = false),
-      );
-    }
-
-    return Login(
+    return HomeScreen(
+      key: ValueKey('home_$workspaceId'),
       services: widget.services,
       themeController: widget.themeController,
-      onSwitchToSignUp: () => setState(() => _showSignUp = true),
     );
   }
 }
