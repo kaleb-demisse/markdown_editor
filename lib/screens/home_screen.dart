@@ -1,123 +1,78 @@
-import 'dart:io';
-import 'dart:math';
-
-import 'package:file_picker/file_picker.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:notes/models/note.dart';
 import 'package:notes/screens/note_editor.dart';
 import 'package:notes/screens/note_reader.dart';
 import 'package:notes/screens/profile.dart';
+import 'package:notes/services/app_services.dart';
 import 'package:notes/style/app_style.dart';
 import 'package:notes/widgets/note_card.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final AppServices services;
+
+  const HomeScreen({super.key, required this.services});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final user = FirebaseAuth.instance.currentUser;
+  Future<void> _importMarkdownFile() async {
+    final user = widget.services.auth.currentUser;
+    if (user == null) return;
 
-  Future<void> importMarkdownFile() async {
     try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['md'],
+      final imported = await widget.services.files.pickAndReadMarkdown();
+      if (imported == null) return;
+
+      await widget.services.notes.createNote(
+        userId: user.uid,
+        title: imported.title,
+        content: imported.content.trim(),
+        color: Note.defaultColorIndex,
       );
 
-      if (result != null) {
-        File file = File(result.files.single.path!);
-
-        String mid = file.path.split('/').last;
-        String title = mid.split('.')[0];
-        String date = DateTime.now().toLocal().toString().split(' ')[0];
-        String content = await file.readAsString();
-        int color = Random().nextInt(AppStyle.cardsColor.length);
-
-        try {
-          final docRef =
-              await FirebaseFirestore.instance.collection("notes").add({
-            "title": title.trim(),
-            "date": date,
-            "content": content.trim(),
-            "color": color,
-            "userId": user?.uid,
-          });
-          print("Note saved with ID: ${docRef.id}");
-        } catch (error) {
-          print("Failed to save note: $error");
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to save note. Please try again.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Imported "${imported.title}".')),
+      );
     } catch (e) {
-      print('Error importing file: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to import note: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
-  }
-
-  void _showMarkdownPopup(String content) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text('Markdown Content'),
-          content: SizedBox(
-            height: 300,
-            width: 400,
-            child: Markdown(
-              data: content,
-              styleSheet: MarkdownStyleSheet(
-                p: TextStyle(fontSize: 14),
-                h1: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                h2: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Close'),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.services.auth.currentUser;
+
     return Scaffold(
       backgroundColor: AppStyle.mainColor,
       appBar: AppBar(
         elevation: 0.0,
-        title: const Text("Markdown Editor"),
+        title: const Text('Markdown Editor'),
         centerTitle: true,
         backgroundColor: AppStyle.mainColor,
         actions: [
           IconButton(
-            icon: const Icon(Icons.file_upload),
-            tooltip: 'Import',
-            onPressed: () {
-              importMarkdownFile();
-            },
+            icon: const Icon(Icons.file_upload_outlined),
+            tooltip: 'Import Markdown',
+            onPressed: _importMarkdownFile,
           ),
           IconButton(
-            icon: const Icon(Icons.person),
+            icon: const Icon(Icons.person_outline),
             tooltip: 'Profile',
             onPressed: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const Profile(),
+                  builder: (context) => Profile(services: widget.services),
                 ),
               );
             },
@@ -127,53 +82,84 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("Your Notes",
-                style: GoogleFonts.roboto(
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 22,
-                )),
-            const SizedBox(height: 20.0),
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection("notes")
-                    .where("userId", isEqualTo: user?.uid)
-                    .snapshots(),
-                builder: (context, AsyncSnapshot<QuerySnapshot> snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
-                    return GridView(
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2),
-                      children: snapshot.data!.docs
-                          .map((note) => noteCard(() {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => NoteReader(note),
-                                  ),
-                                );
-                              }, note))
-                          .toList(),
-                    );
-                  }
-                  return Text(
-                    "No notes found",
-                    style: GoogleFonts.nunito(
-                      color: Colors.black,
-                      fontWeight: FontWeight.normal,
-                      fontSize: 15.0,
-                    ),
-                  );
-                },
+            Text(
+              'Your Notes',
+              style: GoogleFonts.roboto(
+                color: Colors.black,
+                fontWeight: FontWeight.bold,
+                fontSize: 22,
               ),
+            ),
+            const SizedBox(height: 16.0),
+            Expanded(
+              child: user == null
+                  ? const Center(child: Text('Not signed in'))
+                  : StreamBuilder<List<Note>>(
+                      stream: widget.services.notes.watchNotes(user.uid),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !snapshot.hasData) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: Text('Error loading notes: ${snapshot.error}'),
+                          );
+                        }
+                        final notes = snapshot.data ?? const [];
+                        if (notes.isEmpty) {
+                          return Text(
+                            'No notes found',
+                            style: GoogleFonts.nunito(
+                              color: Colors.black,
+                              fontSize: 15.0,
+                            ),
+                          );
+                        }
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            final width = constraints.maxWidth;
+                            final columns = width > 1100
+                                ? 4
+                                : width > 750
+                                    ? 3
+                                    : width > 480
+                                        ? 2
+                                        : 1;
+                            return GridView.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                childAspectRatio: 1.15,
+                              ),
+                              itemCount: notes.length,
+                              itemBuilder: (context, index) {
+                                final note = notes[index];
+                                return NoteCard(
+                                  note: note,
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => NoteReader(
+                                          services: widget.services,
+                                          initialNote: note,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                );
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -183,11 +169,11 @@ class _HomeScreenState extends State<HomeScreen> {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => NoteEditor(),
+              builder: (context) => NoteEditor(services: widget.services),
             ),
           );
         },
-        label: const Text("Add Note"),
+        label: const Text('Add Note'),
         icon: const Icon(Icons.add),
       ),
     );

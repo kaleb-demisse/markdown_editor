@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppStyle {
-  static Color bgColor = const Color(0xFFe2e2fe);
+  static Color bgColor = const Color(0xFFFAFAFA);
   static Color mainColor = Colors.white;
 
   static List<Color> cardsColor = [
@@ -14,6 +14,13 @@ class AppStyle {
     Colors.blue.shade100,
     Colors.blueGrey.shade100,
   ];
+
+  static Color cardColorFor(int? index) {
+    if (index == null || index < 0 || index >= cardsColor.length) {
+      return Colors.white;
+    }
+    return cardsColor[index];
+  }
 
   static TextStyle mainTitle =
       GoogleFonts.roboto(fontSize: 18.0, fontWeight: FontWeight.bold);

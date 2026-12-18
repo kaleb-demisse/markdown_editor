@@ -1,31 +1,40 @@
-import 'dart:math';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:notes/models/note.dart';
+import 'package:notes/services/app_services.dart';
 import 'package:notes/style/app_style.dart';
-import 'package:markdown_editor_plus/markdown_editor_plus.dart';
 
 class NoteEditor extends StatefulWidget {
-  const NoteEditor({Key? key}) : super(key: key);
+  final AppServices services;
+
+  const NoteEditor({super.key, required this.services});
 
   @override
   State<NoteEditor> createState() => _NoteEditorState();
 }
 
 class _NoteEditorState extends State<NoteEditor> {
-  final int color = Random().nextInt(AppStyle.cardsColor.length);
-  final String date = DateTime.now().toLocal().toString().split(' ')[0];
+  final String _date = Note.formatDate(DateTime.now());
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _contentController = TextEditingController();
+  bool _previewMode = false;
+  bool _saving = false;
 
-  void _saveNote() async {
-    final user = FirebaseAuth.instance.currentUser;
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveNote() async {
+    final user = widget.services.auth.currentUser;
+    if (user == null) return;
 
     if (_titleController.text.trim().isEmpty ||
         _contentController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text('Title and content cannot be empty.'),
           backgroundColor: Colors.red,
         ),
@@ -33,43 +42,53 @@ class _NoteEditorState extends State<NoteEditor> {
       return;
     }
 
+    setState(() => _saving = true);
     try {
-      final docRef = await FirebaseFirestore.instance.collection("notes").add({
-        "title": _titleController.text.trim(),
-        "date": date,
-        "content": _contentController.text,
-        "color": color,
-        "userId": user?.uid,
-      });
-      print("Note saved with ID: ${docRef.id}");
+      await widget.services.notes.createNote(
+        userId: user.uid,
+        title: _titleController.text.trim(),
+        content: _contentController.text,
+        color: Note.defaultColorIndex,
+      );
+      if (!mounted) return;
       Navigator.pop(context);
     } catch (error) {
-      print("Failed to save note: $error");
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to save note. Please try again.'),
+          content: Text('Failed to save note: $error'),
           backgroundColor: Colors.red,
         ),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final bgColor = AppStyle.cardColorFor(Note.defaultColorIndex);
     return Scaffold(
-      backgroundColor: AppStyle.cardsColor[color],
+      backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: AppStyle.cardsColor[color],
+        backgroundColor: bgColor,
         elevation: 0.0,
         iconTheme: const IconThemeData(color: Colors.black),
         title: const Text(
-          "New Note",
+          'New Note',
           style: TextStyle(color: Colors.black),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: Icon(_previewMode ? Icons.edit_outlined : Icons.visibility_outlined),
+            tooltip: _previewMode ? 'Edit' : 'Preview',
+            onPressed: () => setState(() => _previewMode = !_previewMode),
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(10.0),
+        padding: const EdgeInsets.all(16.0),
         children: [
           TextField(
             controller: _titleController,
@@ -80,23 +99,36 @@ class _NoteEditorState extends State<NoteEditor> {
             style: AppStyle.mainTitle,
             maxLines: 2,
           ),
-          const SizedBox(height: 10.0),
-          Text(
-            date,
-            style: AppStyle.dateTitle,
-          ),
-          const SizedBox(height: 20.0),
-          MarkdownAutoPreview(
-            controller: _contentController,
-            enableToolBar: true,
-            emojiConvert: true,
-            maxLines: null,
-          ),
+          const SizedBox(height: 6.0),
+          Text(_date, style: AppStyle.dateTitle),
+          const SizedBox(height: 16.0),
+          if (_previewMode)
+            MarkdownBody(
+              data: _contentController.text,
+              styleSheet: MarkdownStyleSheet(p: AppStyle.mainContent),
+            )
+          else
+            TextField(
+              controller: _contentController,
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                hintText: 'Write Markdown here...',
+              ),
+              style: AppStyle.mainContent,
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+            ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: _saveNote,
-        child: const Icon(Icons.save),
+        onPressed: _saving ? null : _saveNote,
+        child: _saving
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.save),
       ),
     );
   }
