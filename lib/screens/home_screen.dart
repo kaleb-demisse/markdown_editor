@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/screens/note_editor.dart';
 import 'package:notes/screens/note_reader.dart';
-import 'package:notes/screens/profile.dart';
+import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/theme/app_theme.dart';
 import 'package:notes/theme/theme_controller.dart';
@@ -88,6 +88,89 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _deleteNote(Note note) async {
+    try {
+      await widget.services.notes.deleteNote(note.id);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to delete note: $e')),
+      );
+    }
+  }
+
+  void _showNoteActions(Note note) {
+    final tokens = MonochromeTokens.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    note.isPinned
+                        ? Icons.push_pin_outlined
+                        : Icons.push_pin_rounded,
+                    size: 19,
+                    color: tokens.textPrimary,
+                  ),
+                  title: Text(
+                    note.isPinned ? 'Unpin note' : 'Pin note',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _togglePin(note);
+                  },
+                ),
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.file_download_outlined,
+                    size: 19,
+                    color: tokens.textPrimary,
+                  ),
+                  title: const Text(
+                    'Export Markdown',
+                    style: TextStyle(fontSize: 14),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await widget.services.files.exportMarkdown(
+                      title: note.title,
+                      content: note.content,
+                    );
+                  },
+                ),
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 19,
+                    color: tokens.danger,
+                  ),
+                  title: Text(
+                    'Delete',
+                    style: TextStyle(fontSize: 14, color: tokens.danger),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await _deleteNote(note);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _openNewNote() {
     Navigator.push(
       context,
@@ -113,7 +196,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final user = widget.services.auth.currentUser;
     final tokens = MonochromeTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
@@ -143,38 +225,36 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Markdown Editor'),
+            title: const Text('Notes'),
+            centerTitle: false,
+            titleSpacing: 16,
             actions: [
               IconButton(
+                visualDensity: VisualDensity.compact,
                 icon: Icon(
                   _isGridView
                       ? Icons.view_agenda_outlined
                       : Icons.grid_view_outlined,
+                  size: 20,
                 ),
                 tooltip: _isGridView ? 'List View' : 'Grid View',
                 onPressed: () => setState(() => _isGridView = !_isGridView),
               ),
               IconButton(
-                icon: Icon(
-                  isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                ),
-                tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-                onPressed: () => widget.themeController
-                    .toggleDarkLight(MediaQuery.platformBrightnessOf(context)),
-              ),
-              IconButton(
-                icon: const Icon(Icons.file_upload_outlined),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.file_upload_outlined, size: 20),
                 tooltip: 'Import Markdown',
                 onPressed: _importMarkdownFile,
               ),
               IconButton(
-                icon: const Icon(Icons.person_outline),
-                tooltip: 'Account & Appearance',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.settings_outlined, size: 20),
+                tooltip: 'Settings',
                 onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => Profile(
+                      builder: (context) => SettingsScreen(
                         services: widget.services,
                         themeController: widget.themeController,
                       ),
@@ -182,14 +262,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
+              const SizedBox(width: 6),
             ],
           ),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1280),
+              constraints: const BoxConstraints(maxWidth: 1200),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                 child: user == null
                     ? const Center(child: Text('Not signed in'))
                     : StreamBuilder<List<Note>>(
@@ -199,13 +280,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ConnectionState.waiting &&
                               !snapshot.hasData) {
                             return const Center(
-                              child: CircularProgressIndicator(),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             );
                           }
                           if (snapshot.hasError) {
                             return Center(
                               child: Text(
                                 'Error loading notes: ${snapshot.error}',
+                                style: const TextStyle(fontSize: 13),
                               ),
                             );
                           }
@@ -235,34 +317,30 @@ class _HomeScreenState extends State<HomeScreen> {
                             children: [
                               _buildControlsRow(context, tokens),
                               if (categories.isNotEmpty) ...[
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 10),
                                 _buildCategoryBar(
-                                  context,
                                   tokens,
                                   categories,
                                   activeCategory,
                                 ),
                               ],
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 12),
                               Expanded(
                                 child: allNotes.isEmpty
                                     ? _buildEmptyState(
-                                        context,
                                         tokens,
                                         title: 'No notes yet',
                                         subtitle:
-                                            'Create a Markdown note or import an .md file to begin.',
+                                            'Tap + to write a Markdown note or import an .md file.',
                                       )
                                     : filtered.isEmpty
                                         ? _buildEmptyState(
-                                            context,
                                             tokens,
                                             title: 'No matching notes',
                                             subtitle:
-                                                'Try a different search term or clear active filters.',
+                                                'Try a different search term or clear filters.',
                                           )
                                         : _buildNotesListOrGrid(
-                                            context,
                                             tokens,
                                             pinned: pinned,
                                             others: others,
@@ -275,10 +353,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: _openNewNote,
-            label: const Text('New Note'),
-            icon: const Icon(Icons.add),
+          floatingActionButton: SizedBox(
+            width: 48,
+            height: 48,
+            child: FloatingActionButton(
+              onPressed: _openNewNote,
+              tooltip: 'New Note',
+              child: const Icon(Icons.add, size: 22),
+            ),
           ),
         ),
       ),
@@ -289,28 +371,36 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(
       children: [
         Expanded(
-          child: TextField(
-            controller: _searchController,
-            focusNode: _searchFocusNode,
-            onChanged: (value) => setState(() => _searchQuery = value),
-            decoration: InputDecoration(
-              hintText: 'Search notes...',
-              prefixIcon: const Icon(Icons.search, size: 20),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      tooltip: 'Clear search',
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    )
-                  : null,
-              isDense: true,
+          child: SizedBox(
+            height: 38,
+            child: TextField(
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              onChanged: (value) => setState(() => _searchQuery = value),
+              style: TextStyle(fontSize: 13, color: tokens.textPrimary),
+              decoration: InputDecoration(
+                hintText: 'Search notes...',
+                hintStyle: TextStyle(fontSize: 13, color: tokens.textMuted),
+                prefixIcon: const Icon(Icons.search, size: 18),
+                prefixIconConstraints:
+                    const BoxConstraints(minWidth: 36, minHeight: 36),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
         PopupMenuButton<NoteSortOrder>(
           tooltip: 'Sort notes',
           initialValue: _sortOrder,
@@ -318,40 +408,44 @@ class _HomeScreenState extends State<HomeScreen> {
           itemBuilder: (context) => [
             for (final order in NoteSortOrder.values)
               PopupMenuItem<NoteSortOrder>(
+                height: 38,
                 value: order,
                 child: Row(
                   children: [
                     Icon(
-                      _sortOrder == order
-                          ? Icons.check
-                          : Icons.sort,
-                      size: 16,
+                      _sortOrder == order ? Icons.check : Icons.sort,
+                      size: 15,
                       color: _sortOrder == order
                           ? tokens.textPrimary
                           : tokens.textMuted,
                     ),
-                    const SizedBox(width: 10),
-                    Text(order.label),
+                    const SizedBox(width: 8),
+                    Text(order.label, style: const TextStyle(fontSize: 13)),
                   ],
                 ),
               ),
           ],
           child: Container(
-            height: 46,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: tokens.surface,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: tokens.border),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.sort, size: 18, color: tokens.textPrimary),
-                const SizedBox(width: 8),
+                Icon(Icons.swap_vert_rounded,
+                    size: 16, color: tokens.textSecondary),
+                const SizedBox(width: 5),
                 Text(
                   _sortOrder.label,
-                  style: Theme.of(context).textTheme.labelLarge,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: tokens.textPrimary,
+                  ),
                 ),
               ],
             ),
@@ -362,14 +456,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildCategoryBar(
-    BuildContext context,
     MonochromeTokens tokens,
     List<String> categories,
     String? activeCategory,
   ) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
+    return SizedBox(
+      height: 30,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
         children: [
           _CategoryTab(
             label: 'All',
@@ -377,7 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
             tokens: tokens,
             onTap: () => setState(() => _selectedCategory = null),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           for (final cat in categories) ...[
             _CategoryTab(
               label: cat,
@@ -387,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 () => _selectedCategory = activeCategory == cat ? null : cat,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
           ],
         ],
       ),
@@ -395,7 +489,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildNotesListOrGrid(
-    BuildContext context,
     MonochromeTokens tokens, {
     required List<Note> pinned,
     required List<Note> others,
@@ -403,77 +496,77 @@ class _HomeScreenState extends State<HomeScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final columns = width > 1050
+        final columns = width > 960
             ? 4
-            : width > 720
+            : width > 620
                 ? 3
-                : width > 460
-                    ? 2
-                    : 1;
+                : 2;
+        final aspectRatio = columns >= 4
+            ? 1.12
+            : columns == 3
+                ? 1.05
+                : 0.96;
 
         return CustomScrollView(
           slivers: [
             if (pinned.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.push_pin_outlined,
-                        size: 15,
-                        color: tokens.textMuted,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Pinned',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: tokens.textMuted,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                    ],
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Pinned',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: tokens.textMuted,
+                    ),
                   ),
                 ),
               ),
-              _buildNoteSliver(pinned, columns),
-              const SliverToBoxAdapter(child: SizedBox(height: 22)),
+              _buildNoteSliver(pinned, columns, aspectRatio),
+              const SliverToBoxAdapter(child: SizedBox(height: 16)),
             ],
             if (others.isNotEmpty) ...[
               if (pinned.isNotEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      'Notes',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: tokens.textMuted,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      'All notes',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.textMuted,
+                      ),
                     ),
                   ),
                 ),
-              _buildNoteSliver(others, columns),
+              _buildNoteSliver(others, columns, aspectRatio),
             ],
-            const SliverToBoxAdapter(child: SizedBox(height: 76)),
+            const SliverToBoxAdapter(child: SizedBox(height: 72)),
           ],
         );
       },
     );
   }
 
-  Widget _buildNoteSliver(List<Note> items, int columns) {
+  Widget _buildNoteSliver(
+    List<Note> items,
+    int columns,
+    double aspectRatio,
+  ) {
     if (!_isGridView) {
       return SliverList(
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final note = items[index];
             return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 8),
               child: NoteCard(
                 note: note,
                 listLayout: true,
                 onTap: () => _openReader(note),
+                onLongPress: () => _showNoteActions(note),
                 onTogglePin: () => _togglePin(note),
               ),
             );
@@ -486,9 +579,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return SliverGrid(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
-        crossAxisSpacing: 14,
-        mainAxisSpacing: 14,
-        childAspectRatio: 1.18,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: aspectRatio,
       ),
       delegate: SliverChildBuilderDelegate(
         (context, index) {
@@ -496,6 +589,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return NoteCard(
             note: note,
             onTap: () => _openReader(note),
+            onLongPress: () => _showNoteActions(note),
             onTogglePin: () => _togglePin(note),
           );
         },
@@ -505,37 +599,38 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildEmptyState(
-    BuildContext context,
     MonochromeTokens tokens, {
     required String title,
     required String subtitle,
   }) {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
+        constraints: const BoxConstraints(maxWidth: 300),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               Icons.article_outlined,
-              size: 42,
+              size: 32,
               color: tokens.textMuted,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Text(
               title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: tokens.textPrimary,
-                  ),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: tokens.textPrimary,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: tokens.textMuted,
-                  ),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: tokens.textMuted,
+              ),
             ),
           ],
         ),
@@ -561,12 +656,13 @@ class _CategoryTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? tokens.accent : tokens.surface,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: selected ? tokens.accent : tokens.border,
           ),
@@ -574,7 +670,7 @@ class _CategoryTab extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: 12,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? tokens.onAccent : tokens.textSecondary,
           ),

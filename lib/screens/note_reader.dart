@@ -8,6 +8,8 @@ import 'package:notes/theme/app_theme.dart';
 import 'package:notes/theme/markdown_style.dart';
 import 'package:notes/widgets/note_color_picker.dart';
 
+enum _ReaderMenuAction { copy, exportMd, delete }
+
 class NoteReader extends StatefulWidget {
   final AppServices services;
   final Note initialNote;
@@ -68,19 +70,32 @@ class _NoteReaderState extends State<NoteReader> {
   }
 
   Future<bool> _showDeleteConfirmationDialog(BuildContext context) async {
+    final tokens = MonochromeTokens.of(context);
     final result = await showDialog<bool>(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Delete Note'),
-          content: const Text('Are you sure you want to delete this note?'),
+          title: const Text(
+            'Delete Note',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          content: Text(
+            'Are you sure you want to delete this note?',
+            style: TextStyle(fontSize: 13.5, color: tokens.textSecondary),
+          ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text('Cancel', style: TextStyle(color: tokens.textMuted)),
             ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: tokens.danger,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
               child: const Text('Delete'),
             ),
           ],
@@ -110,16 +125,17 @@ class _NoteReaderState extends State<NoteReader> {
           appBar: AppBar(
             backgroundColor: surface.background,
             foregroundColor: surface.textPrimary,
-            iconTheme: IconThemeData(color: surface.textPrimary),
+            iconTheme: IconThemeData(color: surface.textPrimary, size: 20),
             actions: [
               Tooltip(
                 message: 'Background Color',
                 child: IconButton(
+                  visualDensity: VisualDensity.compact,
                   onPressed: () =>
                       setState(() => _showColorPicker = !_showColorPicker),
                   icon: Container(
-                    width: 22,
-                    height: 22,
+                    width: 18,
+                    height: 18,
                     decoration: BoxDecoration(
                       color: surface.background,
                       borderRadius: BorderRadius.circular(5),
@@ -127,15 +143,17 @@ class _NoteReaderState extends State<NoteReader> {
                         color: _showColorPicker
                             ? tokens.accent
                             : tokens.strongBorder,
-                        width: _showColorPicker ? 2 : 1.4,
+                        width: _showColorPicker ? 1.8 : 1.2,
                       ),
                     ),
                   ),
                 ),
               ),
               IconButton(
+                visualDensity: VisualDensity.compact,
                 icon: Icon(
-                  note.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  note.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                  size: 19,
                 ),
                 tooltip: note.isPinned ? 'Unpin' : 'Pin',
                 onPressed: () => _updateQuickFields(
@@ -143,17 +161,8 @@ class _NoteReaderState extends State<NoteReader> {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.copy_outlined),
-                tooltip: 'Copy Markdown',
-                onPressed: () => _copyMarkdown(note),
-              ),
-              IconButton(
-                icon: const Icon(Icons.file_download_outlined),
-                tooltip: 'Export Markdown',
-                onPressed: () => _exportMarkdownFile(note),
-              ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.edit_outlined, size: 19),
                 tooltip: 'Edit',
                 onPressed: () {
                   Navigator.push(
@@ -167,24 +176,76 @@ class _NoteReaderState extends State<NoteReader> {
                   );
                 },
               ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: 'Delete',
-                onPressed: () async {
-                  final confirm = await _showDeleteConfirmationDialog(context);
-                  if (!confirm) return;
-                  try {
-                    await widget.services.notes.deleteNote(note.id);
-                    if (!context.mounted) return;
-                    Navigator.pop(context);
-                  } catch (error) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Failed to delete note: $error')),
-                    );
+              PopupMenuButton<_ReaderMenuAction>(
+                tooltip: 'More actions',
+                icon: const Icon(Icons.more_vert, size: 19),
+                onSelected: (action) async {
+                  switch (action) {
+                    case _ReaderMenuAction.copy:
+                      await _copyMarkdown(note);
+                    case _ReaderMenuAction.exportMd:
+                      await _exportMarkdownFile(note);
+                    case _ReaderMenuAction.delete:
+                      final confirm =
+                          await _showDeleteConfirmationDialog(context);
+                      if (!confirm) return;
+                      try {
+                        await widget.services.notes.deleteNote(note.id);
+                        if (!context.mounted) return;
+                        Navigator.pop(context);
+                      } catch (error) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                              content: Text('Failed to delete note: $error')),
+                        );
+                      }
                   }
                 },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    height: 38,
+                    value: _ReaderMenuAction.copy,
+                    child: Row(
+                      children: [
+                        Icon(Icons.copy_outlined, size: 16),
+                        SizedBox(width: 10),
+                        Text('Copy Markdown', style: TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    height: 38,
+                    value: _ReaderMenuAction.exportMd,
+                    child: Row(
+                      children: [
+                        Icon(Icons.file_download_outlined, size: 16),
+                        SizedBox(width: 10),
+                        Text('Export .md', style: TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    height: 38,
+                    value: _ReaderMenuAction.delete,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.delete_outline,
+                          size: 16,
+                          color: tokens.danger,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Delete',
+                          style: TextStyle(fontSize: 13, color: tokens.danger),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(width: 4),
             ],
           ),
           body: Column(
@@ -193,8 +254,8 @@ class _NoteReaderState extends State<NoteReader> {
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
+                    horizontal: 18,
+                    vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: surface.elevated,
@@ -205,17 +266,17 @@ class _NoteReaderState extends State<NoteReader> {
                   ),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 760),
+                      constraints: const BoxConstraints(maxWidth: 740),
                       child: Row(
                         children: [
                           Text(
                             'Background',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(color: surface.textMuted),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: surface.textMuted,
+                            ),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: NoteColorPicker(
                               selectedColor: note.color,
@@ -233,23 +294,22 @@ class _NoteReaderState extends State<NoteReader> {
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
+                    constraints: const BoxConstraints(maxWidth: 740),
                     child: SelectionArea(
                       child: ListView(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 36),
                         children: [
                           Text(
                             note.title,
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(
-                                  color: surface.textPrimary,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.4,
-                                ),
+                            style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.35,
+                              height: 1.25,
+                              color: surface.textPrimary,
+                            ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
                           Text(
                             [
                               note.date,
@@ -257,14 +317,14 @@ class _NoteReaderState extends State<NoteReader> {
                               readLabel,
                               if (note.category.isNotEmpty) note.category,
                             ].join('   |   '),
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(color: surface.textMuted),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: surface.textMuted,
+                            ),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 14),
                           Divider(color: surface.border),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 16),
                           MarkdownBody(
                             data: note.content,
                             selectable: false,

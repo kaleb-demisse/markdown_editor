@@ -34,31 +34,31 @@ class MonochromeTokens {
   });
 
   static const light = MonochromeTokens(
-    canvas: Color(0xFFF7F7F7),
+    canvas: Color(0xFFF8F8F8),
     surface: Color(0xFFFFFFFF),
-    elevatedSurface: Color(0xFFEFEFEF),
-    border: Color(0xFFE4E4E4),
-    strongBorder: Color(0xFFCCCCCC),
+    elevatedSurface: Color(0xFFF0F0F0),
+    border: Color(0xFFE6E6E6),
+    strongBorder: Color(0xFFCECECE),
     textPrimary: Color(0xFF111111),
-    textSecondary: Color(0xFF4A4A4A),
-    textMuted: Color(0xFF737373),
+    textSecondary: Color(0xFF4D4D4D),
+    textMuted: Color(0xFF7A7A7A),
     accent: Color(0xFF111111),
     onAccent: Color(0xFFFFFFFF),
-    codeBackground: Color(0xFFF2F2F2),
-    danger: Color(0xFFB91C1C),
+    codeBackground: Color(0xFFF3F3F3),
+    danger: Color(0xFFDC2626),
   );
 
   static const dark = MonochromeTokens(
-    canvas: Color(0xFF080808),
-    surface: Color(0xFF121212),
-    elevatedSurface: Color(0xFF1B1B1B),
+    canvas: Color(0xFF0A0A0A),
+    surface: Color(0xFF141414),
+    elevatedSurface: Color(0xFF1C1C1C),
     border: Color(0xFF262626),
     strongBorder: Color(0xFF3A3A3A),
     textPrimary: Color(0xFFF5F5F5),
-    textSecondary: Color(0xFFBDBDBD),
-    textMuted: Color(0xFF8A8A8A),
+    textSecondary: Color(0xFFB8B8B8),
+    textMuted: Color(0xFF7D7D7D),
     accent: Color(0xFFFFFFFF),
-    onAccent: Color(0xFF080808),
+    onAccent: Color(0xFF0A0A0A),
     codeBackground: Color(0xFF1A1A1A),
     danger: Color(0xFFEF4444),
   );
@@ -112,18 +112,18 @@ class NotePalette {
       index: Note.defaultColorIndex,
       label: 'Default',
       lightBackground: Color(0xFFFFFFFF),
-      darkBackground: Color(0xFF121212),
+      darkBackground: Color(0xFF141414),
     ),
     NoteSwatch(
       index: 6,
       label: 'Stone',
-      lightBackground: Color(0xFFF0F0F0),
+      lightBackground: Color(0xFFF2F2F2),
       darkBackground: Color(0xFF1E1E1E),
     ),
     NoteSwatch(
       index: 5,
       label: 'Ash',
-      lightBackground: Color(0xFFE6E6E6),
+      lightBackground: Color(0xFFE8E8E8),
       darkBackground: Color(0xFF262626),
     ),
     NoteSwatch(
@@ -177,7 +177,7 @@ class NotePalette {
       bg,
     );
     final border = Color.alphaBlend(
-      (isDark ? Colors.white : Colors.black).withValues(alpha: 0.11),
+      (isDark ? Colors.white : Colors.black).withValues(alpha: 0.10),
       bg,
     );
     final codeBg = Color.alphaBlend(
@@ -243,7 +243,7 @@ class AppTheme {
             surfaceTint: Colors.transparent,
           );
 
-    final baseTextTheme = GoogleFonts.interTextTheme(
+    final baseTextTheme = GoogleFonts.dmSansTextTheme(
       isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
     ).apply(
       bodyColor: tokens.textPrimary,
@@ -260,17 +260,18 @@ class AppTheme {
       dividerColor: tokens.border,
       textTheme: baseTextTheme,
       appBarTheme: AppBarTheme(
+        toolbarHeight: 50,
         backgroundColor: tokens.canvas,
         foregroundColor: tokens.textPrimary,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        iconTheme: IconThemeData(color: tokens.textPrimary),
-        titleTextStyle: baseTextTheme.titleLarge?.copyWith(
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
+        iconTheme: IconThemeData(color: tokens.textPrimary, size: 20),
+        titleTextStyle: baseTextTheme.titleMedium?.copyWith(
+          fontSize: 16.5,
+          fontWeight: FontWeight.w700,
           color: tokens.textPrimary,
-          letterSpacing: -0.2,
+          letterSpacing: -0.3,
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -278,11 +279,12 @@ class AppTheme {
           backgroundColor: tokens.accent,
           foregroundColor: tokens.onAccent,
           elevation: 0,
-          minimumSize: const Size(0, 46),
+          minimumSize: const Size(0, 42),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
           ),
           textStyle: baseTextTheme.labelLarge?.copyWith(
+            fontSize: 13.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -291,17 +293,28 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: tokens.textPrimary,
           side: BorderSide(color: tokens.border),
-          minimumSize: const Size(0, 44),
+          minimumSize: const Size(0, 40),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          textStyle: baseTextTheme.labelLarge?.copyWith(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: tokens.textPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
+          ),
+          textStyle: baseTextTheme.labelLarge?.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -310,34 +323,42 @@ class AppTheme {
         foregroundColor: tokens.onAccent,
         elevation: 2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
         filled: true,
         fillColor: tokens.surface,
-        hintStyle: TextStyle(color: tokens.textMuted),
+        hintStyle: TextStyle(color: tokens.textMuted, fontSize: 13),
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(color: tokens.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(color: tokens.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: tokens.accent, width: 1.4),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: tokens.accent, width: 1.3),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: tokens.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: tokens.border),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
@@ -345,13 +366,14 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 3,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           side: BorderSide(color: tokens.border),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: isDark ? const Color(0xFF222222) : const Color(0xFF181818),
-        contentTextStyle: const TextStyle(color: Colors.white),
+        backgroundColor:
+            isDark ? const Color(0xFF222222) : const Color(0xFF181818),
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
@@ -367,8 +389,8 @@ class AppTheme {
 
   static TextStyle monoStyle({
     required Color color,
-    double fontSize = 14,
-    double height = 1.55,
+    double fontSize = 13.5,
+    double height = 1.5,
   }) {
     return GoogleFonts.jetBrainsMono(
       color: color,

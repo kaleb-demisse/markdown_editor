@@ -229,7 +229,7 @@ void main() {
     final darkDefault = NotePalette.resolve(null, Brightness.dark);
 
     expect(lightDefault.background, const Color(0xFFFFFFFF));
-    expect(darkDefault.background, const Color(0xFF121212));
+    expect(darkDefault.background, const Color(0xFF141414));
     expect(
       NotePalette.resolve(999, Brightness.light).background,
       const Color(0xFFFFFFFF),
@@ -263,7 +263,7 @@ void main() {
 
     expect(find.text('Meeting Notes'), findsOneWidget);
     expect(find.text('Discussed monochrome redesign.'), findsOneWidget);
-    expect(find.text('3 words'), findsOneWidget);
+    expect(find.text('3w'), findsOneWidget);
     expect(find.byType(Chip), findsNothing);
   });
 
@@ -329,7 +329,8 @@ void main() {
     expect(saved!.color, Note.defaultColorIndex);
   });
 
-  testWidgets('HomeScreen shows pinned notes, filters by search, and toggles theme',
+  testWidgets(
+      'HomeScreen keeps theme switcher only in Settings and filters notes',
       (tester) async {
     final services = AppServices(
       auth: _FakeAuthService(),
@@ -359,6 +360,10 @@ void main() {
     expect(find.text('Pinned Architecture'), findsOneWidget);
     expect(find.text('Reading List'), findsOneWidget);
 
+    // No theme toggle button on HomeScreen AppBar.
+    expect(find.byTooltip('Switch to Dark Mode'), findsNothing);
+    expect(find.byTooltip('Switch to Light Mode'), findsNothing);
+
     await tester.enterText(
       find.widgetWithText(TextField, 'Search notes...'),
       'Typography',
@@ -368,9 +373,23 @@ void main() {
     expect(find.text('Reading List'), findsOneWidget);
     expect(find.text('Pinned Architecture'), findsNothing);
 
-    await tester.tap(find.byTooltip('Switch to Dark Mode'));
+    // Theme switching lives inside Settings via Light / Auto / Dark circular options.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Always light'), findsOneWidget);
+
+    await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(themeController.themeMode, ThemeMode.dark);
+    expect(find.text('Always dark'), findsOneWidget);
+
+    await tester.tap(find.text('Auto'));
+    await tester.pumpAndSettle();
+    expect(themeController.themeMode, ThemeMode.system);
+    expect(find.text('Matches system appearance'), findsOneWidget);
   });
 
   testWidgets('Login shows validation message when fields are empty',
@@ -391,6 +410,7 @@ void main() {
       ),
     );
 
+    expect(find.byTooltip('Switch to Dark Mode'), findsNothing);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
     await tester.pump();
     expect(find.text('Please enter your email address.'), findsOneWidget);
@@ -412,7 +432,6 @@ void main() {
 
     expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
 
-    // Switch to Sign Up, switch back to Sign In, then back to Sign Up.
     await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
     await tester.pumpAndSettle();
     expect(find.text('Create Account'), findsOneWidget);
@@ -424,47 +443,96 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
     await tester.pumpAndSettle();
 
-    // Complete Sign Up -> must immediately enter HomeScreen.
     await tester.enterText(
-      find.widgetWithText(TextField, 'Email'),
+      find.widgetWithText(TextField, 'you@example.com'),
       'newuser@example.com',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Password'),
+      find.widgetWithText(TextField, 'Create password'),
       'secret123',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Repeat Password'),
+      find.widgetWithText(TextField, 'Confirm password'),
       'secret123',
     );
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Up'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Markdown Editor'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Pinned Architecture'), findsOneWidget);
 
-    // Log out from Profile -> must return to Sign In.
-    await tester.tap(find.byTooltip('Account & Appearance'));
+    // Log out from Settings -> confirm dialog -> returns to Sign In.
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('newuser@example.com'), findsOneWidget);
 
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ElevatedButton, 'Log Out'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
 
     // Sign in -> must immediately enter HomeScreen again.
     await tester.enterText(
-      find.widgetWithText(TextField, 'Email'),
+      find.widgetWithText(TextField, 'you@example.com'),
       'newuser@example.com',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Password'),
+      find.widgetWithText(TextField, 'Enter password'),
       'secret123',
     );
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Markdown Editor'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('Pinned Architecture'), findsOneWidget);
+  });
+
+  testWidgets('Phone viewport renders Home, Settings, and Editor without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final services = AppServices(
+      auth: _FakeAuthService(),
+      notes: _FakeNotesService(),
+    );
+    final themeController = ThemeController(initialMode: ThemeMode.dark);
+
+    await tester.pumpWidget(
+      MyApp(services: services, themeController: themeController),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify 2-column grid fits both cards side-by-side on mobile.
+    final firstRect = tester.getRect(find.text('Pinned Architecture'));
+    final secondRect = tester.getRect(find.text('Reading List'));
+    expect(firstRect.width, lessThan(200));
+    expect(secondRect.width, lessThan(200));
+
+    // Open New Note editor on narrow mobile AppBar without overflow.
+    await tester.tap(find.byTooltip('New Note'));
+    await tester.pumpAndSettle();
+    expect(find.text('Write'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+
+    // Pop back and open Settings + NoteReader on 390px phone viewport.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Auto'), findsOneWidget);
+    expect(find.text('Dark'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pinned Architecture'));
+    await tester.pumpAndSettle();
     expect(find.text('Pinned Architecture'), findsOneWidget);
   });
 }

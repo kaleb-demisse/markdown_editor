@@ -168,9 +168,13 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
     final choice = await showDialog<_DiscardChoice>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Unsaved Changes'),
+        title: const Text(
+          'Unsaved Changes',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
         content: const Text(
           'You have unsaved edits. Save before leaving?',
+          style: TextStyle(fontSize: 13.5),
         ),
         actions: [
           TextButton(
@@ -182,6 +186,7 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
             child: const Text('Keep Editing'),
           ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 36)),
             onPressed: () => Navigator.pop(context, _DiscardChoice.save),
             child: const Text('Save'),
           ),
@@ -310,28 +315,35 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
             appBar: AppBar(
               backgroundColor: surface.background,
               foregroundColor: surface.textPrimary,
-              iconTheme: IconThemeData(color: surface.textPrimary),
-              title: Text(
-                widget.screenTitle,
-                style: TextStyle(color: surface.textPrimary),
-              ),
-              actions: [
-                _ModeTabs(
+              iconTheme: IconThemeData(color: surface.textPrimary, size: 20),
+              leadingWidth: 44,
+              titleSpacing: 4,
+              centerTitle: false,
+              title: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: _ModeTabs(
                   current: effectiveMode,
                   canSplit: canSplit,
                   surface: surface,
                   tokens: tokens,
                   onSelected: (mode) => setState(() => _viewMode = mode),
                 ),
-                const SizedBox(width: 6),
+              ),
+              actions: [
                 Tooltip(
                   message: 'Note Background Color',
                   child: IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 34,
+                      height: 34,
+                    ),
                     onPressed: () =>
                         setState(() => _showColorPicker = !_showColorPicker),
                     icon: Container(
-                      width: 22,
-                      height: 22,
+                      width: 18,
+                      height: 18,
                       decoration: BoxDecoration(
                         color: surface.background,
                         borderRadius: BorderRadius.circular(5),
@@ -339,37 +351,56 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
                           color: _showColorPicker
                               ? tokens.accent
                               : tokens.strongBorder,
-                          width: _showColorPicker ? 2 : 1.4,
+                          width: _showColorPicker ? 1.8 : 1.2,
                         ),
                       ),
                     ),
                   ),
                 ),
                 IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 34,
+                    height: 34,
+                  ),
                   tooltip: _isPinned ? 'Unpin note' : 'Pin note',
                   onPressed: () => setState(() => _isPinned = !_isPinned),
                   icon: Icon(
-                    _isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                    _isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                    size: 18,
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(right: 12, left: 4),
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(74, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.only(right: 10, left: 4),
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      backgroundColor: tokens.accent,
+                      foregroundColor: tokens.onAccent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                     onPressed: _saving ? null : _handleSave,
                     child: _saving
                         ? SizedBox(
-                            width: 16,
-                            height: 16,
+                            width: 14,
+                            height: 14,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: tokens.onAccent,
                             ),
                           )
-                        : const Text('Save'),
+                        : const Text(
+                            'Save',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -380,8 +411,8 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
+                      horizontal: 18,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: surface.elevated,
@@ -392,17 +423,17 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
                     ),
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 760),
+                        constraints: const BoxConstraints(maxWidth: 740),
                         child: Row(
                           children: [
                             Text(
                               'Background',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(color: surface.textMuted),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: surface.textMuted,
+                              ),
                             ),
-                            const SizedBox(width: 14),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: NoteColorPicker(
                                 selectedColor: _selectedColor,
@@ -455,14 +486,14 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
+        constraints: const BoxConstraints(maxWidth: 740),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 36),
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
           children: [
             _buildHeaderFields(context, surface, readOnly: isPreview),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             Divider(color: surface.border),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             if (isPreview)
               _buildMarkdownPreview(context, surface)
             else
@@ -479,12 +510,12 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 36),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
             children: [
               _buildHeaderFields(context, surface, readOnly: false),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Divider(color: surface.border),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               _buildContentInput(context, surface),
             ],
           ),
@@ -492,25 +523,26 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
         Container(width: 1, color: surface.border),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 36),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
             children: [
               Text(
                 _titleController.text.trim().isEmpty
                     ? 'Untitled Note'
                     : _titleController.text.trim(),
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: _titleController.text.trim().isEmpty
-                          ? surface.textMuted
-                          : surface.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.4,
-                    ),
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: _titleController.text.trim().isEmpty
+                      ? surface.textMuted
+                      : surface.textPrimary,
+                ),
               ),
               const SizedBox(height: 6),
-              _buildPlainMetadataLine(context, surface),
-              const SizedBox(height: 16),
+              _buildPlainMetadataLine(surface),
+              const SizedBox(height: 12),
               Divider(color: surface.border),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               _buildMarkdownPreview(context, surface),
             ],
           ),
@@ -524,6 +556,14 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
     NoteSurfaceStyle surface, {
     required bool readOnly,
   }) {
+    final titleStyle = TextStyle(
+      fontSize: 19,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.3,
+      color: surface.textPrimary,
+      height: 1.25,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -532,11 +572,7 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
             _titleController.text.trim().isEmpty
                 ? 'Untitled Note'
                 : _titleController.text.trim(),
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: surface.textPrimary,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                ),
+            style: titleStyle,
           )
         else
           TextField(
@@ -546,36 +582,27 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
               filled: false,
+              isDense: true,
               contentPadding: EdgeInsets.zero,
               hintText: 'Note Title',
               hintStyle: TextStyle(color: surface.textMuted),
             ),
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: surface.textPrimary,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                ),
+            style: titleStyle,
             maxLines: 2,
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         if (readOnly)
-          _buildPlainMetadataLine(context, surface)
+          _buildPlainMetadataLine(surface)
         else
           Row(
             children: [
               Text(
                 widget.dateLabel,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelMedium
-                    ?.copyWith(color: surface.textMuted),
+                style: TextStyle(fontSize: 12, color: surface.textMuted),
               ),
-              const SizedBox(width: 16),
-              Text(
-                '|',
-                style: TextStyle(color: surface.border),
-              ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
+              Text('|', style: TextStyle(fontSize: 12, color: surface.border)),
+              const SizedBox(width: 12),
               Expanded(
                 child: TextField(
                   controller: _categoryController,
@@ -589,13 +616,10 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
                     hintText: 'Category (optional)',
                     hintStyle: TextStyle(
                       color: surface.textMuted,
-                      fontSize: 13,
+                      fontSize: 12,
                     ),
                   ),
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelMedium
-                      ?.copyWith(color: surface.textPrimary),
+                  style: TextStyle(fontSize: 12, color: surface.textPrimary),
                   maxLines: 1,
                 ),
               ),
@@ -605,17 +629,11 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
     );
   }
 
-  Widget _buildPlainMetadataLine(
-    BuildContext context,
-    NoteSurfaceStyle surface,
-  ) {
+  Widget _buildPlainMetadataLine(NoteSurfaceStyle surface) {
     final category = _categoryController.text.trim();
     return Text(
       category.isEmpty ? widget.dateLabel : '${widget.dateLabel}   |   $category',
-      style: Theme.of(context)
-          .textTheme
-          .labelMedium
-          ?.copyWith(color: surface.textMuted),
+      style: TextStyle(fontSize: 12, color: surface.textMuted),
     );
   }
 
@@ -623,14 +641,14 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
     final style = _useMonospace
         ? AppTheme.monoStyle(
             color: surface.textPrimary,
-            fontSize: 15,
-            height: 1.65,
+            fontSize: 13.5,
+            height: 1.55,
           )
-        : Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: surface.textPrimary,
-              fontSize: 16,
-              height: 1.7,
-            );
+        : TextStyle(
+            color: surface.textPrimary,
+            fontSize: 14.5,
+            height: 1.6,
+          );
 
     return TextField(
       controller: _contentController,
@@ -643,11 +661,11 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
         filled: false,
         contentPadding: EdgeInsets.zero,
         hintText: 'Start writing in Markdown...',
-        hintStyle: TextStyle(color: surface.textMuted),
+        hintStyle: TextStyle(color: surface.textMuted, fontSize: 14.5),
       ),
       style: style,
       maxLines: null,
-      minLines: 16,
+      minLines: 14,
       keyboardType: TextInputType.multiline,
     );
   }
@@ -656,10 +674,10 @@ class _MarkdownNoteEditorState extends State<MarkdownNoteEditor> {
     final text = _contentController.text;
     if (text.trim().isEmpty) {
       return Padding(
-        padding: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.only(top: 12),
         child: Text(
           'Nothing to preview yet.',
-          style: TextStyle(color: surface.textMuted),
+          style: TextStyle(color: surface.textMuted, fontSize: 13.5),
         ),
       );
     }
@@ -698,10 +716,10 @@ class _ModeTabs extends StatelessWidget {
     ];
 
     return Container(
-      height: 34,
+      height: 30,
       decoration: BoxDecoration(
         color: surface.elevated,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(7),
         border: Border.all(color: surface.border),
       ),
       padding: const EdgeInsets.all(2),
@@ -711,18 +729,18 @@ class _ModeTabs extends StatelessWidget {
           for (final item in options)
             InkWell(
               onTap: () => onSelected(item.$1),
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(5),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: current == item.$1 ? tokens.accent : Colors.transparent,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(5),
                 ),
                 child: Text(
                   item.$2,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                     color: current == item.$1
                         ? tokens.onAccent
@@ -756,27 +774,29 @@ class _EditorStatusBar extends StatelessWidget {
     final readLabel = mins == 0 ? '0 min read' : '$mins min read';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
       decoration: BoxDecoration(
         color: surface.elevated,
         border: Border(top: BorderSide(color: surface.border)),
       ),
       child: Row(
         children: [
-          Text(
-            '$words ${words == 1 ? 'word' : 'words'}   $chars chars   $readLabel',
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall
-                ?.copyWith(color: surface.textMuted),
+          Expanded(
+            child: Text(
+              '$words ${words == 1 ? 'word' : 'words'}   $chars chars   $readLabel',
+              style: TextStyle(fontSize: 11, color: surface.textMuted),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           Text(
             isDirty ? 'Unsaved' : 'Synced',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: isDirty ? surface.textPrimary : surface.textMuted,
-                  fontWeight: isDirty ? FontWeight.w600 : FontWeight.w400,
-                ),
+            style: TextStyle(
+              fontSize: 11,
+              color: isDirty ? surface.textPrimary : surface.textMuted,
+              fontWeight: isDirty ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ],
       ),

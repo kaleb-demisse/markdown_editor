@@ -33,7 +33,7 @@ lib/
 │   ├── note_reader.dart              # Distraction-free note reader and export
 │   ├── log_in.dart                   # Email sign-in and password reset
 │   ├── sign_up.dart                  # Account registration
-│   └── profile.dart                  # Account stats, theme settings, sign-out
+│   └── settings_screen.dart          # Account stats, appearance settings, sign-out
 ├── services/
 │   ├── app_services.dart             # Platform backend selector
 │   ├── auth_service.dart             # Authentication interface

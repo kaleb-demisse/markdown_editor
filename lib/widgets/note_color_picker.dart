@@ -19,8 +19,8 @@ class NoteColorPicker extends StatelessWidget {
     final activeSwatch = NotePalette.swatchFor(selectedColor);
 
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 7,
+      runSpacing: 7,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final swatch in NotePalette.swatches)
@@ -35,8 +35,8 @@ class NoteColorPicker extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
-                  width: 28,
-                  height: 28,
+                  width: 24,
+                  height: 24,
                   decoration: BoxDecoration(
                     color: swatch.backgroundFor(brightness),
                     borderRadius: BorderRadius.circular(6),
@@ -44,13 +44,13 @@ class NoteColorPicker extends StatelessWidget {
                       color: activeSwatch.index == swatch.index
                           ? tokens.accent
                           : tokens.strongBorder,
-                      width: activeSwatch.index == swatch.index ? 2 : 1,
+                      width: activeSwatch.index == swatch.index ? 1.8 : 1,
                     ),
                   ),
                   child: activeSwatch.index == swatch.index
                       ? Icon(
                           Icons.check,
-                          size: 16,
+                          size: 14,
                           color: tokens.textPrimary,
                         )
                       : null,

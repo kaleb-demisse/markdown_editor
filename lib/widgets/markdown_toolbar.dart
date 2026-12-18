@@ -31,7 +31,7 @@ class MarkdownToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 44,
+      height: 38,
       decoration: BoxDecoration(
         color: surface.elevated,
         border: Border(
@@ -41,7 +41,7 @@ class MarkdownToolbar extends StatelessWidget {
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(
           children: [
             ValueListenableBuilder<UndoHistoryValue>(
@@ -223,8 +223,8 @@ class _Divider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 1,
-      height: 20,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
+      height: 16,
+      margin: const EdgeInsets.symmetric(horizontal: 5),
       color: surface.border,
     );
   }
@@ -251,13 +251,13 @@ class _ToolbarButton extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(5),
         child: SizedBox(
-          width: 34,
-          height: 32,
+          width: 30,
+          height: 28,
           child: Icon(
             icon,
-            size: 18,
+            size: 16.5,
             color: enabled
                 ? surface.textPrimary
                 : surface.textMuted.withValues(alpha: 0.45),
@@ -289,23 +289,23 @@ class _ToolbarTextButton extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(5),
         child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 7),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: active ? surface.codeBackground : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(5),
             border: active ? Border.all(color: surface.border) : null,
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 11,
               fontWeight: FontWeight.w700,
               color: surface.textPrimary,
-              letterSpacing: 0.3,
+              letterSpacing: 0.2,
             ),
           ),
         ),
