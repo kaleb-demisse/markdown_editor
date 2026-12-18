@@ -6,6 +6,7 @@ import 'package:notes/firebase_options.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/services/auth_service.dart';
 import 'package:notes/services/notes_service.dart';
+import 'package:notes/services/remote_notes_data_source.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _RestSession {
@@ -47,8 +48,10 @@ class _RestSession {
 
 /// Pure-Dart Firebase Auth + Firestore REST implementation for Linux desktop,
 /// using the exact same Firebase project and Firestore schema as FlutterFire.
-class LinuxFirebaseRestBackend implements AuthService, NotesService {
+class LinuxFirebaseRestBackend
+    implements AuthService, NotesService, RemoteNotesDataSource {
   static const String _sessionPrefsKey = 'linux_firebase_session_v1';
+  static const Duration _httpTimeout = Duration(seconds: 12);
 
   final http.Client _client;
   final StreamController<AuthUser?> _authController =
@@ -89,13 +92,23 @@ class LinuxFirebaseRestBackend implements AuthService, NotesService {
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       _session = _RestSession.fromJson(decoded);
-      if (_session!.isExpiredOrExpiring) {
-        await _refreshIdToken();
-      }
-      _authController.add(currentUser);
     } catch (_) {
       await _clearSession();
+      return;
     }
+
+    if (_session!.isExpiredOrExpiring) {
+      try {
+        await _refreshIdToken();
+      } on AppAuthException {
+        // Explicit server rejection of refresh token already cleared session.
+        return;
+      } catch (_) {
+        // Keep stored session when launching offline so local user_<uid>
+        // cache remains accessible and sync resumes once back online.
+      }
+    }
+    _authController.add(currentUser);
   }
 
   Future<void> _saveSession(_RestSession session) async {
@@ -143,16 +156,23 @@ class LinuxFirebaseRestBackend implements AuthService, NotesService {
         'grant_type': 'refresh_token',
         'refresh_token': session.refreshToken,
       },
-    );
+    ).timeout(_httpTimeout);
 
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode != 200) {
-      await _clearSession();
-      throw const AppAuthException(
-        'session-expired',
-        'Session expired. Please sign in again.',
+      if (response.statusCode >= 400 && response.statusCode < 500) {
+        await _clearSession();
+        throw const AppAuthException(
+          'session-expired',
+          'Session expired. Please sign in again.',
+        );
+      }
+      throw RemoteSyncException(
+        'Token refresh failed (${response.statusCode}).',
+        isTransientNetwork: true,
       );
     }
+
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
 
     final expiresIn = int.tryParse('${body['expires_in'] ?? 3600}') ?? 3600;
     await _saveSession(
@@ -322,7 +342,29 @@ class LinuxFirebaseRestBackend implements AuthService, NotesService {
     }
   }
 
-  // --- NotesService (Firestore REST) ---
+  // --- NotesService & RemoteNotesDataSource (Firestore REST) ---
+
+  @override
+  Stream<List<Note>> watchRemoteNotes(String userId) async* {
+    _notesListeners++;
+    _ensurePolling(userId);
+    unawaited(_fetchNotesSilently(userId));
+
+    try {
+      await for (final list in _notesController.stream) {
+        if (_session?.uid == userId) {
+          yield list;
+        }
+      }
+    } finally {
+      _notesListeners--;
+      if (_notesListeners <= 0) {
+        _notesListeners = 0;
+        _pollTimer?.cancel();
+        _pollTimer = null;
+      }
+    }
+  }
 
   @override
   Stream<List<Note>> watchNotes(String userId) async* {
@@ -333,7 +375,7 @@ class LinuxFirebaseRestBackend implements AuthService, NotesService {
     if (_cachedNotes.isNotEmpty) {
       yield _cachedNotes;
     } else {
-      await _fetchNotes(userId);
+      await _fetchNotesSilently(userId);
       yield _cachedNotes;
     }
 
@@ -365,57 +407,133 @@ class LinuxFirebaseRestBackend implements AuthService, NotesService {
 
   void _ensurePolling(String userId) {
     _pollTimer ??= Timer.periodic(
-      const Duration(seconds: 12),
-      (_) => _fetchNotes(userId),
+      const Duration(seconds: 20),
+      (_) => _fetchNotesSilently(userId),
     );
   }
 
-  Future<void> _fetchNotes(String userId) async {
+  Future<void> _fetchNotesSilently(String userId) async {
     try {
-      final token = await _requireFreshToken();
-      final uri = Uri.https(
-        'firestore.googleapis.com',
-        '/v1/projects/$_projectId/databases/(default)/documents:runQuery',
-      );
-      final response = await _client.post(
-        uri,
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'structuredQuery': {
-            'from': [
-              {'collectionId': 'notes'}
-            ],
-            'where': {
-              'fieldFilter': {
-                'field': {'fieldPath': 'userId'},
-                'op': 'EQUAL',
-                'value': {'stringValue': userId},
-              }
-            },
-          }
-        }),
-      );
-
-      if (response.statusCode != 200) {
-        return;
-      }
-
-      final rows = jsonDecode(response.body) as List<dynamic>;
-      final List<Note> loaded = [];
-      for (final row in rows) {
-        if (row is Map<String, dynamic> && row['document'] != null) {
-          loaded.add(
-            Note.fromFirestoreRest(row['document'] as Map<String, dynamic>),
-          );
-        }
-      }
-      _cachedNotes = loaded;
-      _notesController.add(_cachedNotes);
+      await fetchNotes(userId);
     } catch (_) {
       // Retain cached list on transient offline error.
+    }
+  }
+
+  @override
+  Future<List<Note>> fetchNotes(String userId) async {
+    final token = await _requireFreshToken();
+    final uri = Uri.https(
+      'firestore.googleapis.com',
+      '/v1/projects/$_projectId/databases/(default)/documents:runQuery',
+    );
+    final response = await _client.post(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'structuredQuery': {
+          'from': [
+            {'collectionId': 'notes'}
+          ],
+          'where': {
+            'fieldFilter': {
+              'field': {'fieldPath': 'userId'},
+              'op': 'EQUAL',
+              'value': {'stringValue': userId},
+            }
+          },
+        }
+      }),
+    ).timeout(_httpTimeout);
+
+    if (response.statusCode != 200) {
+      throw RemoteSyncException(
+        'Failed to fetch remote notes (${response.statusCode}).',
+        isTransientNetwork: response.statusCode >= 500,
+      );
+    }
+
+    final rows = jsonDecode(response.body) as List<dynamic>;
+    final List<Note> loaded = [];
+    for (final row in rows) {
+      if (row is Map<String, dynamic> && row['document'] != null) {
+        loaded.add(
+          Note.fromFirestoreRest(row['document'] as Map<String, dynamic>),
+        );
+      }
+    }
+    _cachedNotes = loaded;
+    if (!_notesController.isClosed) {
+      _notesController.add(_cachedNotes);
+    }
+    return loaded;
+  }
+
+  @override
+  Future<void> upsertRemoteNote(Note note) async {
+    final token = await _requireFreshToken();
+    final uri = Uri.https(
+      'firestore.googleapis.com',
+      '/v1/projects/$_projectId/databases/(default)/documents/notes/${note.id}',
+    );
+    final response = await _client.patch(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'fields': note.toFirestoreRestFields()}),
+    ).timeout(_httpTimeout);
+
+    if (response.statusCode != 200) {
+      throw RemoteSyncException(
+        'Failed to upsert note (${response.statusCode}): ${response.body}',
+        isTransientNetwork: response.statusCode >= 500,
+      );
+    }
+
+    final saved = Note.fromFirestoreRest(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+    final index = _cachedNotes.indexWhere((n) => n.id == saved.id);
+    if (index >= 0) {
+      _cachedNotes = [
+        for (var i = 0; i < _cachedNotes.length; i++)
+          i == index ? saved : _cachedNotes[i],
+      ];
+    } else {
+      _cachedNotes = [saved, ..._cachedNotes];
+    }
+    if (!_notesController.isClosed) {
+      _notesController.add(_cachedNotes);
+    }
+  }
+
+  @override
+  Future<void> deleteRemoteNote(String noteId) async {
+    final token = await _requireFreshToken();
+    final uri = Uri.https(
+      'firestore.googleapis.com',
+      '/v1/projects/$_projectId/databases/(default)/documents/notes/$noteId',
+    );
+    final response = await _client.delete(
+      uri,
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(_httpTimeout);
+
+    if (response.statusCode != 200 && response.statusCode != 404) {
+      throw RemoteSyncException(
+        'Failed to delete note (${response.statusCode}): ${response.body}',
+        isTransientNetwork: response.statusCode >= 500,
+      );
+    }
+
+    _cachedNotes = _cachedNotes.where((n) => n.id != noteId).toList();
+    if (!_notesController.isClosed) {
+      _notesController.add(_cachedNotes);
     }
   }
 
@@ -428,10 +546,9 @@ class LinuxFirebaseRestBackend implements AuthService, NotesService {
     bool isPinned = false,
     String category = '',
   }) async {
-    final token = await _requireFreshToken();
     final now = DateTime.now();
-    final draft = Note(
-      id: '',
+    final note = Note(
+      id: NoteIdGenerator.generate(),
       userId: userId,
       title: title,
       content: content,
@@ -442,93 +559,20 @@ class LinuxFirebaseRestBackend implements AuthService, NotesService {
       isPinned: isPinned,
       category: category,
     );
-
-    final uri = Uri.https(
-      'firestore.googleapis.com',
-      '/v1/projects/$_projectId/databases/(default)/documents/notes',
-    );
-    final response = await _client.post(
-      uri,
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'fields': draft.toFirestoreRestFields()}),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to create note (${response.statusCode}): ${response.body}');
-    }
-
-    final created = Note.fromFirestoreRest(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-    _cachedNotes = [created, ..._cachedNotes];
-    _notesController.add(_cachedNotes);
-    return created;
+    await upsertRemoteNote(note);
+    return note;
   }
 
   @override
   Future<void> updateNote(Note note) async {
-    final token = await _requireFreshToken();
     final now = DateTime.now();
     final updated = note.copyWith(
       date: Note.formatDate(now),
       updatedAt: now,
     );
-
-    final uri = Uri.https(
-      'firestore.googleapis.com',
-      '/v1/projects/$_projectId/databases/(default)/documents/notes/${note.id}',
-      {
-        'updateMask.fieldPaths': [
-          'title',
-          'content',
-          'date',
-          'color',
-          'updatedAt',
-          'isPinned',
-          'category',
-        ],
-      },
-    );
-
-    final response = await _client.patch(
-      uri,
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'fields': updated.toFirestoreRestFields()}),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to update note (${response.statusCode}): ${response.body}');
-    }
-
-    _cachedNotes = [
-      for (final item in _cachedNotes) item.id == updated.id ? updated : item,
-    ];
-    _notesController.add(_cachedNotes);
+    await upsertRemoteNote(updated);
   }
 
   @override
-  Future<void> deleteNote(String noteId) async {
-    final token = await _requireFreshToken();
-    final uri = Uri.https(
-      'firestore.googleapis.com',
-      '/v1/projects/$_projectId/databases/(default)/documents/notes/$noteId',
-    );
-    final response = await _client.delete(
-      uri,
-      headers: {'Authorization': 'Bearer $token'},
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to delete note (${response.statusCode}): ${response.body}');
-    }
-
-    _cachedNotes = _cachedNotes.where((n) => n.id != noteId).toList();
-    _notesController.add(_cachedNotes);
-  }
+  Future<void> deleteNote(String noteId) => deleteRemoteNote(noteId);
 }

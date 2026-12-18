@@ -9,10 +9,11 @@ import 'package:notes/screens/home_screen.dart';
 import 'package:notes/screens/log_in.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
-import 'package:notes/services/local_notes_service.dart';
+import 'package:notes/services/connectivity_monitor.dart';
 import 'package:notes/services/local_notes_store.dart';
 import 'package:notes/services/notes_service.dart';
-import 'package:notes/services/workspace_notes_service.dart';
+import 'package:notes/services/remote_notes_data_source.dart';
+import 'package:notes/services/syncing_notes_repository.dart';
 import 'package:notes/theme/app_theme.dart';
 import 'package:notes/theme/theme_controller.dart';
 import 'package:notes/widgets/markdown_editor_view.dart';
@@ -78,9 +79,10 @@ class _FakeAuthService implements AuthService {
   }
 }
 
-class _FakeNotesService implements NotesService {
+class _FakeNotesService implements NotesService, RemoteNotesDataSource {
   final StreamController<List<Note>> _controller =
       StreamController<List<Note>>.broadcast();
+  bool failRemoteCalls = false;
   final List<Note> _items = [
     Note(
       id: 'n1',
@@ -164,6 +166,43 @@ class _FakeNotesService implements NotesService {
   Stream<List<Note>> watchNotes(String userId) async* {
     yield List.unmodifiable(_items);
     yield* _controller.stream;
+  }
+
+  @override
+  Future<List<Note>> fetchNotes(String userId) async {
+    if (failRemoteCalls) {
+      throw const RemoteSyncException('Simulated offline failure');
+    }
+    return List.unmodifiable(_items.where((n) => n.userId == userId));
+  }
+
+  @override
+  Stream<List<Note>> watchRemoteNotes(String userId) {
+    return _controller.stream
+        .map((list) => list.where((n) => n.userId == userId).toList());
+  }
+
+  @override
+  Future<void> upsertRemoteNote(Note note) async {
+    if (failRemoteCalls) {
+      throw const RemoteSyncException('Simulated offline failure');
+    }
+    final idx = _items.indexWhere((n) => n.id == note.id);
+    if (idx >= 0) {
+      _items[idx] = note;
+    } else {
+      _items.insert(0, note);
+    }
+    _controller.add(List.unmodifiable(_items));
+  }
+
+  @override
+  Future<void> deleteRemoteNote(String noteId) async {
+    if (failRemoteCalls) {
+      throw const RemoteSyncException('Simulated offline failure');
+    }
+    _items.removeWhere((n) => n.id == noteId);
+    _controller.add(List.unmodifiable(_items));
   }
 }
 
@@ -423,17 +462,28 @@ void main() {
       'MyApp starts in Guest Workspace without sign-in, then transitions on Sign Up, Log Out, and Sign In',
       (tester) async {
     final store = await LocalNotesStore.openInMemory(dbName: 'guest_flow.db');
-    addTearDown(store.close);
     final auth = _FakeAuthService(initialUser: null);
     final remote = _FakeNotesService();
+    final connectivity = InMemoryConnectivityMonitor(initialOnline: true);
+    final syncRepo = SyncingNotesRepository(
+      store: store,
+      remote: remote,
+      connectivity: connectivity,
+      auth: auth,
+      periodicSyncInterval: Duration.zero,
+    );
+    addTearDown(() async {
+      syncRepo.dispose();
+      connectivity.dispose();
+      await store.close();
+    });
+
     final services = AppServices(
       auth: auth,
       localStore: store,
-      notes: WorkspaceNotesService(
-        auth: auth,
-        local: LocalNotesService(store),
-        remote: remote,
-      ),
+      connectivity: connectivity,
+      syncRepository: syncRepo,
+      notes: syncRepo,
     );
     final themeController = ThemeController(initialMode: ThemeMode.light);
 
@@ -496,13 +546,20 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Up'));
     await tester.pumpAndSettle();
 
+    // Prompted to merge Guest Draft -> choose Keep Separate to verify isolation.
+    expect(find.text('Merge Local Notes?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Keep Separate'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Pinned Architecture'), findsOneWidget);
 
-    // Log out from Settings -> returns to guest HomeScreen cleanly.
+    // Open Settings -> shows Sync status ("All changes synced") and Log Out.
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('newuser@example.com'), findsOneWidget);
+    expect(find.text('Sync now'), findsOneWidget);
+    expect(find.text('All changes synced'), findsOneWidget);
 
     await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
@@ -511,7 +568,7 @@ void main() {
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Guest Draft'), findsOneWidget);
 
-    // Sign in again -> opens signed-in workspace.
+    // Sign in again -> choose Merge Notes into existing account.
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign in or create account'));
@@ -528,8 +585,13 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Merge Local Notes?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Merge Notes'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Pinned Architecture'), findsOneWidget);
+    expect(find.text('Guest Draft'), findsOneWidget);
   });
 
   testWidgets('Phone viewport renders Home, Settings, and Editor without overflow',
@@ -578,5 +640,74 @@ void main() {
     await tester.tap(find.text('Pinned Architecture'));
     await tester.pumpAndSettle();
     expect(find.text('Pinned Architecture'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Offline edits warn on Sign Out and preserve a local copy when requested',
+      (tester) async {
+    final store = await LocalNotesStore.openInMemory(dbName: 'offline_out.db');
+    final auth = _FakeAuthService(
+      initialUser: const AuthUser(uid: 'u1', email: 'writer@example.com'),
+    );
+    final remote = _FakeNotesService();
+    final connectivity = InMemoryConnectivityMonitor(initialOnline: false);
+    final syncRepo = SyncingNotesRepository(
+      store: store,
+      remote: remote,
+      connectivity: connectivity,
+      auth: auth,
+      periodicSyncInterval: Duration.zero,
+    );
+    addTearDown(() async {
+      syncRepo.dispose();
+      connectivity.dispose();
+      await store.close();
+    });
+
+    final services = AppServices(
+      auth: auth,
+      localStore: store,
+      connectivity: connectivity,
+      syncRepository: syncRepo,
+      notes: syncRepo,
+    );
+    final themeController = ThemeController(initialMode: ThemeMode.light);
+
+    await tester.pumpWidget(
+      MyApp(services: services, themeController: themeController),
+    );
+    await tester.pumpAndSettle();
+
+    // Create a note while signed in and offline.
+    await tester.tap(find.byTooltip('New Note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.bySemanticsLabel('Note Title').first,
+      'Unsynced Airplane Note',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Start writing in Markdown...'),
+      'Written offline before logging out.',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unsynced Airplane Note'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline — 1 pending change'), findsOneWidget);
+
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unsynced Changes'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Save Local Copy'));
+    await tester.pumpAndSettle();
+
+    // Returned to guest workspace with preserved local copy.
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('Unsynced Airplane Note'), findsOneWidget);
+    expect(auth.currentUser, isNull);
   });
 }

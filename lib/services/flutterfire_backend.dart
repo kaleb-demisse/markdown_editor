@@ -7,6 +7,7 @@ import 'package:notes/firebase_options.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/services/auth_service.dart';
 import 'package:notes/services/notes_service.dart';
+import 'package:notes/services/remote_notes_data_source.dart';
 
 class FlutterFireAuthService implements AuthService {
   final StreamController<AuthUser?> _authController =
@@ -136,7 +137,10 @@ class FlutterFireAuthService implements AuthService {
   }
 }
 
-class FlutterFireNotesService implements NotesService {
+class FlutterFireNotesService
+    implements NotesService, RemoteNotesDataSource {
+  static const Duration _remoteTimeout = Duration(seconds: 12);
+
   CollectionReference<Map<String, dynamic>> get _notesRef =>
       FirebaseFirestore.instance.collection('notes');
 
@@ -147,6 +151,45 @@ class FlutterFireNotesService implements NotesService {
               .map((doc) => Note.fromMap(doc.id, doc.data()))
               .toList(),
         );
+  }
+
+  @override
+  Stream<List<Note>> watchRemoteNotes(String userId) {
+    // Only emit server-confirmed snapshots so cached offline snapshots do not
+    // masquerade as authoritative remote deletions during outbox reconciliation.
+    return _notesRef
+        .where('userId', isEqualTo: userId)
+        .snapshots()
+        .where((snapshot) => !snapshot.metadata.isFromCache)
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => Note.fromMap(doc.id, doc.data()))
+              .toList(),
+        );
+  }
+
+  @override
+  Future<List<Note>> fetchNotes(String userId) async {
+    final snapshot = await _notesRef
+        .where('userId', isEqualTo: userId)
+        .get(const GetOptions(source: Source.server))
+        .timeout(_remoteTimeout);
+    return snapshot.docs
+        .map((doc) => Note.fromMap(doc.id, doc.data()))
+        .toList();
+  }
+
+  @override
+  Future<void> upsertRemoteNote(Note note) async {
+    await _notesRef
+        .doc(note.id)
+        .set(note.toFirestoreMap())
+        .timeout(_remoteTimeout);
+  }
+
+  @override
+  Future<void> deleteRemoteNote(String noteId) async {
+    await _notesRef.doc(noteId).delete().timeout(_remoteTimeout);
   }
 
   @override
@@ -168,8 +211,8 @@ class FlutterFireNotesService implements NotesService {
     String category = '',
   }) async {
     final now = DateTime.now();
-    final draft = Note(
-      id: '',
+    final note = Note(
+      id: NoteIdGenerator.generate(),
       userId: userId,
       title: title,
       content: content,
@@ -180,8 +223,8 @@ class FlutterFireNotesService implements NotesService {
       isPinned: isPinned,
       category: category,
     );
-    final docRef = await _notesRef.add(draft.toFirestoreMap());
-    return draft.copyWith(id: docRef.id);
+    await upsertRemoteNote(note);
+    return note;
   }
 
   @override
@@ -199,9 +242,9 @@ class FlutterFireNotesService implements NotesService {
       'updatedAt': updated.updatedAt.toUtc().toIso8601String(),
       'isPinned': updated.isPinned,
       'category': updated.category,
-    });
+    }).timeout(_remoteTimeout);
   }
 
   @override
-  Future<void> deleteNote(String noteId) => _notesRef.doc(noteId).delete();
+  Future<void> deleteNote(String noteId) => deleteRemoteNote(noteId);
 }

@@ -23,6 +23,7 @@ dependencies:
   shared_preferences: ^2.5.6
   sembast: ^3.10.3+1
   sembast_web: ^2.4.7
+  connectivity_plus: ^7.3.2
   path: ^1.9.1
   http: ^1.6.0
   intl: ^0.20.2

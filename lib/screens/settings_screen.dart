@@ -3,8 +3,15 @@ import 'package:notes/models/note.dart';
 import 'package:notes/screens/log_in.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
+import 'package:notes/services/syncing_notes_repository.dart';
 import 'package:notes/theme/app_theme.dart';
 import 'package:notes/theme/theme_controller.dart';
+
+enum _UnsyncedSignOutAction {
+  cancel,
+  discard,
+  saveCopy,
+}
 
 class SettingsScreen extends StatefulWidget {
   final AppServices services;
@@ -44,6 +51,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _confirmLogout() async {
     final tokens = MonochromeTokens.of(context);
+    final syncRepo = widget.services.syncRepository;
+
+    if (syncRepo != null) {
+      final prep = await syncRepo.prepareSignOut();
+      if (!mounted) return;
+
+      if (prep.requiresDecision) {
+        final choice = await showDialog<_UnsyncedSignOutAction>(
+          context: context,
+          builder: (dialogContext) {
+            return AlertDialog(
+              title: const Text(
+                'Unsynced Changes',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              content: Text(
+                '${prep.pendingCount} ${prep.pendingCount == 1 ? 'change has' : 'changes have'} not been synced to the cloud yet. Signing out clears your cached account notes from this device.',
+                style: TextStyle(fontSize: 13.5, color: tokens.textSecondary),
+              ),
+              actionsPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext)
+                      .pop(_UnsyncedSignOutAction.cancel),
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(color: tokens.textMuted),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext)
+                      .pop(_UnsyncedSignOutAction.discard),
+                  child: Text(
+                    'Discard & Log Out',
+                    style: TextStyle(color: tokens.danger),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.accent,
+                    foregroundColor: tokens.onAccent,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                  ),
+                  onPressed: () => Navigator.of(dialogContext)
+                      .pop(_UnsyncedSignOutAction.saveCopy),
+                  child: const Text('Save Local Copy'),
+                ),
+              ],
+            );
+          },
+        );
+
+        if (choice == null || choice == _UnsyncedSignOutAction.cancel) return;
+        try {
+          final saveCopy = choice == _UnsyncedSignOutAction.saveCopy;
+          await syncRepo.completeSignOut(copyUnsyncedToGuest: saveCopy);
+          if (!mounted) return;
+          if (saveCopy) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Saved unsynced notes to Local Workspace.'),
+              ),
+            );
+          }
+          Navigator.popUntil(context, (route) => route.isFirst);
+        } catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error logging out: $e')),
+          );
+        }
+        return;
+      }
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -53,7 +140,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           content: Text(
-            'Are you sure you want to end your active session?',
+            syncRepo != null
+                ? 'All changes are synced. Cached account notes will be removed from this device until you sign in again.'
+                : 'Are you sure you want to end your active session?',
             style: TextStyle(fontSize: 13.5, color: tokens.textSecondary),
           ),
           actionsPadding:
@@ -84,7 +173,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (confirmed != true) return;
     try {
-      await widget.services.auth.signOut();
+      if (syncRepo != null) {
+        await syncRepo.completeSignOut(copyUnsyncedToGuest: false);
+      } else {
+        await widget.services.auth.signOut();
+      }
       if (!mounted) return;
       Navigator.popUntil(context, (route) => route.isFirst);
     } catch (e) {
@@ -128,8 +221,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (confirm != true) return;
 
+    final uid = widget.services.auth.currentUser?.uid;
     try {
       await widget.services.auth.deleteAccount();
+      if (uid != null) {
+        await widget.services.syncRepository?.clearAccountWorkspace(uid);
+      }
+      await widget.services.syncRepository?.setActiveUser(null);
       if (!mounted) return;
       Navigator.popUntil(context, (route) => route.isFirst);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -351,6 +449,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onTap: _openSignIn,
                             )
                           else ...[
+                            if (widget.services.syncState != null)
+                              ValueListenableBuilder<SyncState>(
+                                valueListenable: widget.services.syncState!,
+                                builder: (context, state, _) {
+                                  final IconData icon;
+                                  if (!state.isOnline) {
+                                    icon = Icons.cloud_off_rounded;
+                                  } else if (state.phase == SyncPhase.error) {
+                                    icon = Icons.sync_problem_rounded;
+                                  } else if (state.isSyncing) {
+                                    icon = Icons.sync_rounded;
+                                  } else {
+                                    icon = Icons.cloud_done_outlined;
+                                  }
+                                  return _SettingsActionRow(
+                                    icon: icon,
+                                    label: 'Sync now',
+                                    subtitle: state.summaryLabel,
+                                    tokens: tokens,
+                                    trailing: state.isSyncing
+                                        ? SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: tokens.textMuted,
+                                            ),
+                                          )
+                                        : Icon(
+                                            Icons.refresh_rounded,
+                                            size: 19,
+                                            color: tokens.textMuted,
+                                          ),
+                                    onTap: state.isSyncing
+                                        ? () {}
+                                        : () {
+                                            widget.services.syncRepository
+                                                ?.syncNow();
+                                          },
+                                  );
+                                },
+                              ),
                             _SettingsActionRow(
                               icon: Icons.lock_outline_rounded,
                               label: 'Reset password via email',
@@ -546,6 +686,7 @@ class _SettingsActionRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? subtitle;
+  final Widget? trailing;
   final MonochromeTokens tokens;
   final VoidCallback onTap;
   final bool destructive;
@@ -554,6 +695,7 @@ class _SettingsActionRow extends StatelessWidget {
     required this.icon,
     required this.label,
     this.subtitle,
+    this.trailing,
     required this.tokens,
     required this.onTap,
     this.destructive = false,
@@ -598,11 +740,12 @@ class _SettingsActionRow extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: tokens.textMuted,
-            ),
+            trailing ??
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: tokens.textMuted,
+                ),
           ],
         ),
       ),
