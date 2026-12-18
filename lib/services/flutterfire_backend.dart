@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -7,6 +9,10 @@ import 'package:notes/services/auth_service.dart';
 import 'package:notes/services/notes_service.dart';
 
 class FlutterFireAuthService implements AuthService {
+  final StreamController<AuthUser?> _authController =
+      StreamController<AuthUser?>.broadcast();
+  StreamSubscription<User?>? _authSub;
+
   FirebaseAuth get _auth => FirebaseAuth.instance;
 
   @override
@@ -16,14 +22,18 @@ class FlutterFireAuthService implements AuthService {
         options: DefaultFirebaseOptions.currentPlatform,
       );
     }
+    _authSub?.cancel();
+    _authSub = _auth.authStateChanges().listen((user) {
+      _authController.add(_mapUser(user));
+    });
+    _authController.add(currentUser);
   }
 
   @override
   AuthUser? get currentUser => _mapUser(_auth.currentUser);
 
   @override
-  Stream<AuthUser?> get authStateChanges =>
-      _auth.authStateChanges().map(_mapUser);
+  Stream<AuthUser?> get authStateChanges => _authController.stream;
 
   AuthUser? _mapUser(User? user) {
     if (user == null) return null;
@@ -40,11 +50,13 @@ class FlutterFireAuthService implements AuthService {
         email: email,
         password: password,
       );
-      final user = cred.user;
+      final user = cred.user ?? _auth.currentUser;
       if (user == null) {
         throw const AppAuthException('unknown', 'Sign in returned no user.');
       }
-      return AuthUser(uid: user.uid, email: user.email);
+      final authUser = AuthUser(uid: user.uid, email: user.email);
+      _authController.add(authUser);
+      return authUser;
     } on FirebaseAuthException catch (e) {
       throw AppAuthException(e.code, _friendlyError(e.code, e.message));
     }
@@ -60,11 +72,13 @@ class FlutterFireAuthService implements AuthService {
         email: email,
         password: password,
       );
-      final user = cred.user;
+      final user = cred.user ?? _auth.currentUser;
       if (user == null) {
         throw const AppAuthException('unknown', 'Sign up returned no user.');
       }
-      return AuthUser(uid: user.uid, email: user.email);
+      final authUser = AuthUser(uid: user.uid, email: user.email);
+      _authController.add(authUser);
+      return authUser;
     } on FirebaseAuthException catch (e) {
       throw AppAuthException(e.code, _friendlyError(e.code, e.message));
     }
@@ -80,7 +94,10 @@ class FlutterFireAuthService implements AuthService {
   }
 
   @override
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    await _auth.signOut();
+    _authController.add(null);
+  }
 
   @override
   Future<void> deleteAccount() async {
@@ -90,6 +107,7 @@ class FlutterFireAuthService implements AuthService {
     }
     try {
       await user.delete();
+      _authController.add(null);
     } on FirebaseAuthException catch (e) {
       throw AppAuthException(e.code, _friendlyError(e.code, e.message));
     }

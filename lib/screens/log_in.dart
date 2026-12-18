@@ -8,11 +8,13 @@ import 'package:notes/theme/theme_controller.dart';
 class Login extends StatefulWidget {
   final AppServices services;
   final ThemeController themeController;
+  final VoidCallback? onSwitchToSignUp;
 
   const Login({
     super.key,
     required this.services,
     required this.themeController,
+    this.onSwitchToSignUp,
   });
 
   @override
@@ -53,6 +55,10 @@ class _LoginState extends State<Login> {
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
+      if (!mounted) return;
+      if (Navigator.canPop(context)) {
+        Navigator.popUntil(context, (route) => route.isFirst);
+      }
     } on AppAuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -101,6 +107,22 @@ class _LoginState extends State<Login> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  void _goToSignUp() {
+    if (widget.onSwitchToSignUp != null) {
+      widget.onSwitchToSignUp!();
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SignUp(
+          services: widget.services,
+          themeController: widget.themeController,
+        ),
+      ),
+    );
   }
 
   @override
@@ -218,17 +240,7 @@ class _LoginState extends State<Login> {
                       style: TextStyle(color: tokens.textSecondary),
                     ),
                     TextButton(
-                      onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SignUp(
-                              services: widget.services,
-                              themeController: widget.themeController,
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: _isLoading ? null : _goToSignUp,
                       child: const Text('Sign Up'),
                     ),
                   ],

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:notes/screens/log_in.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
 import 'package:notes/theme/app_theme.dart';
@@ -8,11 +7,13 @@ import 'package:notes/theme/theme_controller.dart';
 class SignUp extends StatefulWidget {
   final AppServices services;
   final ThemeController themeController;
+  final VoidCallback? onSwitchToSignIn;
 
   const SignUp({
     super.key,
     required this.services,
     required this.themeController,
+    this.onSwitchToSignIn,
   });
 
   @override
@@ -62,7 +63,9 @@ class _SignUpState extends State<SignUp> {
         password: password,
       );
       if (!mounted) return;
-      Navigator.popUntil(context, (route) => route.isFirst);
+      if (Navigator.canPop(context)) {
+        Navigator.popUntil(context, (route) => route.isFirst);
+      }
     } on AppAuthException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -75,6 +78,16 @@ class _SignUpState extends State<SignUp> {
       if (mounted) {
         setState(() => _isLoading = false);
       }
+    }
+  }
+
+  void _goToSignIn() {
+    if (widget.onSwitchToSignIn != null) {
+      widget.onSwitchToSignIn!();
+      return;
+    }
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
     }
   }
 
@@ -191,17 +204,7 @@ class _SignUpState extends State<SignUp> {
                       style: TextStyle(color: tokens.textSecondary),
                     ),
                     TextButton(
-                      onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => Login(
-                              services: widget.services,
-                              themeController: widget.themeController,
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: _isLoading ? null : _goToSignIn,
                       child: const Text('Sign In'),
                     ),
                   ],

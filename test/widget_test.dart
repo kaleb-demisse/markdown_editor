@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notes/main.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/screens/home_screen.dart';
 import 'package:notes/screens/log_in.dart';
@@ -18,7 +19,14 @@ import 'package:notes/widgets/note_color_picker.dart';
 class _FakeAuthService implements AuthService {
   final StreamController<AuthUser?> _controller =
       StreamController<AuthUser?>.broadcast();
-  AuthUser? _user = const AuthUser(uid: 'u1', email: 'writer@example.com');
+  AuthUser? _user;
+
+  _FakeAuthService({
+    AuthUser? initialUser = const AuthUser(
+      uid: 'u1',
+      email: 'writer@example.com',
+    ),
+  }) : _user = initialUser;
 
   @override
   Stream<AuthUser?> get authStateChanges => _controller.stream;
@@ -27,7 +35,9 @@ class _FakeAuthService implements AuthService {
   AuthUser? get currentUser => _user;
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize() async {
+    _controller.add(_user);
+  }
 
   @override
   Future<AuthUser> createUserWithEmailAndPassword({
@@ -384,5 +394,77 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
     await tester.pump();
     expect(find.text('Please enter your email address.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'MyApp AuthGate transitions to HomeScreen after Sign Up, Log Out, and Sign In',
+      (tester) async {
+    final services = AppServices(
+      auth: _FakeAuthService(initialUser: null),
+      notes: _FakeNotesService(),
+    );
+    final themeController = ThemeController(initialMode: ThemeMode.light);
+
+    await tester.pumpWidget(
+      MyApp(services: services, themeController: themeController),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
+
+    // Switch to Sign Up, switch back to Sign In, then back to Sign Up.
+    await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create Account'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Sign In'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
+    await tester.pumpAndSettle();
+
+    // Complete Sign Up -> must immediately enter HomeScreen.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email'),
+      'newuser@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Password'),
+      'secret123',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Repeat Password'),
+      'secret123',
+    );
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Up'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Markdown Editor'), findsOneWidget);
+    expect(find.text('Pinned Architecture'), findsOneWidget);
+
+    // Log out from Profile -> must return to Sign In.
+    await tester.tap(find.byTooltip('Account & Appearance'));
+    await tester.pumpAndSettle();
+    expect(find.text('newuser@example.com'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Log Out'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'Sign In'), findsOneWidget);
+
+    // Sign in -> must immediately enter HomeScreen again.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email'),
+      'newuser@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Password'),
+      'secret123',
+    );
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Markdown Editor'), findsOneWidget);
+    expect(find.text('Pinned Architecture'), findsOneWidget);
   });
 }
