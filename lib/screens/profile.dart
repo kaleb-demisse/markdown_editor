@@ -1,11 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
+import 'package:notes/theme/app_theme.dart';
+import 'package:notes/theme/theme_controller.dart';
 
 class Profile extends StatefulWidget {
   final AppServices services;
+  final ThemeController themeController;
 
-  const Profile({super.key, required this.services});
+  const Profile({
+    super.key,
+    required this.services,
+    required this.themeController,
+  });
 
   @override
   State<Profile> createState() => _ProfileState();
@@ -71,61 +78,141 @@ class _ProfileState extends State<Profile> {
   Widget build(BuildContext context) {
     final user = widget.services.auth.currentUser;
     final String email = user?.email ?? 'Unknown';
+    final tokens = MonochromeTokens.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Profile'),
-        elevation: 0.0,
-      ),
+      appBar: AppBar(title: const Text('Account & Appearance')),
       body: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 30.0),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                CircleAvatar(
-                  radius: 50.0,
-                  backgroundColor: Colors.grey[300],
-                  child: const Icon(
-                    Icons.person,
-                    size: 60.0,
-                    color: Colors.black,
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: tokens.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: tokens.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: tokens.elevatedSurface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: tokens.border),
+                        ),
+                        child: Icon(
+                          Icons.person_outline,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Signed in as',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(color: tokens.textMuted),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              email,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 20.0),
-                Text(
-                  'Logged in as: $email',
-                  style: const TextStyle(
-                    fontSize: 18.0,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: tokens.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: tokens.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Theme',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      const SizedBox(height: 12),
+                      ListenableBuilder(
+                        listenable: widget.themeController,
+                        builder: (context, _) {
+                          final current = widget.themeController.themeMode;
+                          return Row(
+                            children: [
+                              for (final entry in const [
+                                (ThemeMode.system, 'System'),
+                                (ThemeMode.light, 'Light'),
+                                (ThemeMode.dark, 'Dark'),
+                              ])
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                    ),
+                                    child: OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor: current == entry.$1
+                                            ? tokens.accent
+                                            : tokens.surface,
+                                        foregroundColor: current == entry.$1
+                                            ? tokens.onAccent
+                                            : tokens.textPrimary,
+                                        side: BorderSide(
+                                          color: current == entry.$1
+                                              ? tokens.accent
+                                              : tokens.border,
+                                        ),
+                                      ),
+                                      onPressed: () => widget.themeController
+                                          .setThemeMode(entry.$1),
+                                      child: Text(entry.$2),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 40.0),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: _logOut,
-                    child: const Text('Log Out'),
-                  ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: _logOut,
+                  child: const Text('Log Out'),
                 ),
-                const SizedBox(height: 20.0),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: _deleteAccount,
-                    child: const Text('Delete Account'),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: tokens.danger,
+                    side: BorderSide(color: tokens.danger),
                   ),
+                  onPressed: _deleteAccount,
+                  child: const Text('Delete Account'),
                 ),
               ],
             ),

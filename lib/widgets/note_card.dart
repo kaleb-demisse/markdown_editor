@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:notes/models/note.dart';
-import 'package:notes/style/app_style.dart';
+import 'package:notes/theme/app_theme.dart';
 
 class NoteCard extends StatelessWidget {
   final VoidCallback onTap;
@@ -15,41 +14,65 @@ class NoteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final surface = NotePalette.resolve(note.color, brightness);
+    final excerpt = note.plainTextExcerpt;
+
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8.0),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.all(12.0),
-        margin: const EdgeInsets.all(8.0),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppStyle.cardColorFor(note.color),
-          borderRadius: BorderRadius.circular(8.0),
-          border: Border.all(color: Colors.black12),
+          color: surface.background,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: surface.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               note.title,
-              style: AppStyle.mainTitle,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: surface.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 4.0),
-            Text(
-              note.date,
-              style: AppStyle.dateTitle,
-            ),
-            const SizedBox(height: 8.0),
+            const SizedBox(height: 10),
             Expanded(
-              child: ClipRect(
-                child: MarkdownBody(
-                  data: note.content,
-                  styleSheet: MarkdownStyleSheet(
-                    p: AppStyle.mainContent,
-                  ),
-                ),
+              child: Text(
+                excerpt.isEmpty ? 'Empty note' : excerpt,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: excerpt.isEmpty
+                          ? surface.textMuted
+                          : surface.textPrimary.withValues(alpha: 0.85),
+                      height: 1.5,
+                    ),
+                maxLines: 5,
+                overflow: TextOverflow.ellipsis,
               ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text(
+                  note.date,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: surface.textMuted,
+                        letterSpacing: 0.1,
+                      ),
+                ),
+                const Spacer(),
+                Text(
+                  '${note.wordCount} ${note.wordCount == 1 ? 'word' : 'words'}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: surface.textMuted,
+                      ),
+                ),
+              ],
             ),
           ],
         ),

@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/services/app_services.dart';
-import 'package:notes/style/app_style.dart';
+import 'package:notes/theme/app_theme.dart';
+import 'package:notes/theme/markdown_style.dart';
+import 'package:notes/widgets/note_color_picker.dart';
 
 class EditNote extends StatefulWidget {
   final AppServices services;
@@ -52,10 +54,7 @@ class _EditNoteState extends State<EditNote> {
     if (_titleController.text.trim().isEmpty ||
         _contentController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Title and content cannot be empty.'),
-          backgroundColor: Colors.red,
-        ),
+        const SnackBar(content: Text('Title and content cannot be empty.')),
       );
       return;
     }
@@ -74,10 +73,7 @@ class _EditNoteState extends State<EditNote> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to update note: $error'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('Failed to update note: $error')),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -86,53 +82,83 @@ class _EditNoteState extends State<EditNote> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = AppStyle.cardColorFor(_color);
+    final brightness = Theme.of(context).brightness;
+    final surface = NotePalette.resolve(_color, brightness);
+
     return Scaffold(
-      backgroundColor: bgColor,
+      backgroundColor: surface.background,
       appBar: AppBar(
-        backgroundColor: bgColor,
-        elevation: 0.0,
-        iconTheme: const IconThemeData(color: Colors.black),
-        title: const Text(
+        backgroundColor: surface.background,
+        foregroundColor: surface.textPrimary,
+        iconTheme: IconThemeData(color: surface.textPrimary),
+        title: Text(
           'Edit Note',
-          style: TextStyle(color: Colors.black),
+          style: TextStyle(color: surface.textPrimary),
         ),
-        centerTitle: true,
         actions: [
           IconButton(
-            icon: Icon(_previewMode ? Icons.edit_outlined : Icons.visibility_outlined),
+            icon: Icon(
+              _previewMode ? Icons.edit_outlined : Icons.visibility_outlined,
+            ),
             tooltip: _previewMode ? 'Edit' : 'Preview',
             onPressed: () => setState(() => _previewMode = !_previewMode),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(20),
         children: [
+          NoteColorPicker(
+            selectedColor: _color,
+            onColorSelected: (color) => setState(() => _color = color),
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: _titleController,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              contentPadding: EdgeInsets.zero,
               hintText: 'Note Title',
+              hintStyle: TextStyle(color: surface.textMuted),
             ),
-            style: AppStyle.mainTitle,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: surface.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+            maxLines: 2,
           ),
-          const SizedBox(height: 8.0),
-          Text(widget.note.date, style: AppStyle.dateTitle),
-          const SizedBox(height: 16.0),
+          const SizedBox(height: 6),
+          Text(
+            widget.note.date,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: surface.textMuted,
+                ),
+          ),
+          const SizedBox(height: 16),
           if (_previewMode)
             MarkdownBody(
               data: _contentController.text,
-              styleSheet: MarkdownStyleSheet(p: AppStyle.mainContent),
+              styleSheet: buildEditorialMarkdownStyle(context, surface),
             )
           else
             TextField(
               controller: _contentController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                contentPadding: EdgeInsets.zero,
                 hintText: 'Write Markdown here...',
+                hintStyle: TextStyle(color: surface.textMuted),
               ),
-              style: AppStyle.mainContent,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: surface.textPrimary,
+                    height: 1.65,
+                  ),
               maxLines: null,
               keyboardType: TextInputType.multiline,
             ),
@@ -146,7 +172,7 @@ class _EditNoteState extends State<EditNote> {
                 height: 22,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : const Icon(Icons.save),
+            : const Icon(Icons.save_outlined),
       ),
     );
   }

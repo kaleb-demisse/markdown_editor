@@ -1,17 +1,22 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/screens/note_editor.dart';
 import 'package:notes/screens/note_reader.dart';
 import 'package:notes/screens/profile.dart';
 import 'package:notes/services/app_services.dart';
-import 'package:notes/style/app_style.dart';
+import 'package:notes/theme/app_theme.dart';
+import 'package:notes/theme/theme_controller.dart';
 import 'package:notes/widgets/note_card.dart';
 
 class HomeScreen extends StatefulWidget {
   final AppServices services;
+  final ThemeController themeController;
 
-  const HomeScreen({super.key, required this.services});
+  const HomeScreen({
+    super.key,
+    required this.services,
+    required this.themeController,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -40,10 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to import note: $e'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('Failed to import note: $e')),
       );
     }
   }
@@ -51,15 +53,21 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final user = widget.services.auth.currentUser;
+    final tokens = MonochromeTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: AppStyle.mainColor,
       appBar: AppBar(
-        elevation: 0.0,
         title: const Text('Markdown Editor'),
-        centerTitle: true,
-        backgroundColor: AppStyle.mainColor,
         actions: [
+          IconButton(
+            icon: Icon(
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
+            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            onPressed: () => widget.themeController
+                .toggleDarkLight(MediaQuery.platformBrightnessOf(context)),
+          ),
           IconButton(
             icon: const Icon(Icons.file_upload_outlined),
             tooltip: 'Import Markdown',
@@ -72,7 +80,10 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => Profile(services: widget.services),
+                  builder: (context) => Profile(
+                    services: widget.services,
+                    themeController: widget.themeController,
+                  ),
                 ),
               );
             },
@@ -80,19 +91,18 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Your Notes',
-              style: GoogleFonts.roboto(
-                color: Colors.black,
-                fontWeight: FontWeight.bold,
-                fontSize: 22,
-              ),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPrimary,
+                  ),
             ),
-            const SizedBox(height: 16.0),
+            const SizedBox(height: 16),
             Expanded(
               child: user == null
                   ? const Center(child: Text('Not signed in'))
@@ -113,11 +123,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                         final notes = snapshot.data ?? const [];
                         if (notes.isEmpty) {
-                          return Text(
-                            'No notes found',
-                            style: GoogleFonts.nunito(
-                              color: Colors.black,
-                              fontSize: 15.0,
+                          return Center(
+                            child: Text(
+                              'No notes yet',
+                              style: TextStyle(color: tokens.textMuted),
                             ),
                           );
                         }
@@ -135,7 +144,9 @@ class _HomeScreenState extends State<HomeScreen> {
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: columns,
-                                childAspectRatio: 1.15,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 14,
+                                childAspectRatio: 1.2,
                               ),
                               itemCount: notes.length,
                               itemBuilder: (context, index) {
@@ -173,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           );
         },
-        label: const Text('Add Note'),
+        label: const Text('New Note'),
         icon: const Icon(Icons.add),
       ),
     );

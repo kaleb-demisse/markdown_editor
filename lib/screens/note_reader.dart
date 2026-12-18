@@ -3,7 +3,8 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:notes/models/note.dart';
 import 'package:notes/screens/edit_note.dart';
 import 'package:notes/services/app_services.dart';
-import 'package:notes/style/app_style.dart';
+import 'package:notes/theme/app_theme.dart';
+import 'package:notes/theme/markdown_style.dart';
 
 class NoteReader extends StatefulWidget {
   final AppServices services;
@@ -28,8 +29,11 @@ class _NoteReaderState extends State<NoteReader> {
       );
       if (!mounted) return;
       if (savedUri != null) {
+        final name = savedUri.pathSegments.isNotEmpty
+            ? savedUri.pathSegments.last
+            : '${note.title}.md';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Note exported: ${savedUri.pathSegments.isNotEmpty ? savedUri.pathSegments.last : note.title}.md')),
+          SnackBar(content: Text('Note exported: $name')),
         );
       }
     } catch (e) {
@@ -65,27 +69,29 @@ class _NoteReaderState extends State<NoteReader> {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+
     return StreamBuilder<Note?>(
       stream: widget.services.notes.watchNote(widget.initialNote.id),
       initialData: widget.initialNote,
       builder: (context, snapshot) {
         final note = snapshot.data ?? widget.initialNote;
-        final bgColor = AppStyle.cardColorFor(note.color);
+        final surface = NotePalette.resolve(note.color, brightness);
 
         return Scaffold(
-          backgroundColor: bgColor,
+          backgroundColor: surface.background,
           appBar: AppBar(
-            backgroundColor: bgColor,
-            elevation: 0.0,
-            iconTheme: const IconThemeData(color: Colors.black),
+            backgroundColor: surface.background,
+            foregroundColor: surface.textPrimary,
+            iconTheme: IconThemeData(color: surface.textPrimary),
             actions: [
               IconButton(
-                icon: const Icon(Icons.file_download_outlined, color: Colors.black),
+                icon: const Icon(Icons.file_download_outlined),
                 tooltip: 'Export Markdown',
                 onPressed: () => _exportMarkdownFile(note),
               ),
               IconButton(
-                icon: const Icon(Icons.edit_outlined, color: Colors.black),
+                icon: const Icon(Icons.edit_outlined),
                 tooltip: 'Edit',
                 onPressed: () {
                   Navigator.push(
@@ -100,7 +106,7 @@ class _NoteReaderState extends State<NoteReader> {
                 },
               ),
               IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.black),
+                icon: const Icon(Icons.delete_outline),
                 tooltip: 'Delete',
                 onPressed: () async {
                   final confirm = await _showDeleteConfirmationDialog(context);
@@ -120,17 +126,26 @@ class _NoteReaderState extends State<NoteReader> {
             ],
           ),
           body: ListView(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(20),
             children: [
-              Text(note.title, style: AppStyle.mainTitle),
-              const SizedBox(height: 4.0),
-              Text(note.date, style: AppStyle.dateTitle),
-              const SizedBox(height: 24.0),
+              Text(
+                note.title,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: surface.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                note.date,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: surface.textMuted,
+                    ),
+              ),
+              const SizedBox(height: 24),
               MarkdownBody(
                 data: note.content,
-                styleSheet: MarkdownStyleSheet(
-                  p: AppStyle.mainContent,
-                ),
+                styleSheet: buildEditorialMarkdownStyle(context, surface),
               ),
             ],
           ),

@@ -2,11 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notes/screens/sign_up.dart';
 import 'package:notes/services/app_services.dart';
 import 'package:notes/services/auth_service.dart';
+import 'package:notes/theme/app_theme.dart';
+import 'package:notes/theme/theme_controller.dart';
 
 class Login extends StatefulWidget {
   final AppServices services;
+  final ThemeController themeController;
 
-  const Login({super.key, required this.services});
+  const Login({
+    super.key,
+    required this.services,
+    required this.themeController,
+  });
 
   @override
   State<Login> createState() => _LoginState();
@@ -79,7 +86,6 @@ class _LoginState extends State<Login> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Password reset email sent! Check your inbox.'),
-          backgroundColor: Colors.green,
         ),
       );
     } on AppAuthException catch (e) {
@@ -99,43 +105,67 @@ class _LoginState extends State<Login> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = MonochromeTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            icon: Icon(
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            ),
+            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            onPressed: () => widget.themeController
+                .toggleDarkLight(MediaQuery.platformBrightnessOf(context)),
+          ),
+        ],
+      ),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 30.0, vertical: 24.0),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.login, size: 70, color: Colors.black),
-                const SizedBox(height: 30.0),
-                const Text(
-                  'Sign In with Email',
-                  style: TextStyle(fontSize: 24.0, fontWeight: FontWeight.bold),
+                Icon(Icons.edit_note, size: 52, color: tokens.textPrimary),
+                const SizedBox(height: 16),
+                Text(
+                  'Sign In',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
-                const SizedBox(height: 40.0),
+                const SizedBox(height: 6),
+                Text(
+                  'Access your synced Markdown workspace',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: tokens.textMuted),
+                ),
+                const SizedBox(height: 32),
                 TextField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.email),
+                    prefixIcon: Icon(Icons.email_outlined),
                     hintText: 'Email',
                   ),
                 ),
-                const SizedBox(height: 20.0),
+                const SizedBox(height: 16),
                 TextField(
                   controller: _passwordController,
                   obscureText: !_isPasswordVisible,
                   onSubmitted: (_) => _isLoading ? null : _signIn(),
                   decoration: InputDecoration(
                     hintText: 'Password',
-                    prefixIcon: const Icon(Icons.lock),
+                    prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       icon: Icon(
                         _isPasswordVisible
-                            ? Icons.visibility
-                            : Icons.visibility_off,
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
                       ),
                       onPressed: () {
                         setState(() {
@@ -147,69 +177,58 @@ class _LoginState extends State<Login> {
                 ),
                 if (_errorMessage != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 10.0),
+                    padding: const EdgeInsets.only(top: 12),
                     child: Text(
                       _errorMessage!,
-                      style: const TextStyle(color: Colors.red),
+                      style: TextStyle(color: tokens.danger, fontSize: 13),
                     ),
                   ),
-                const SizedBox(height: 15.0),
+                const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: InkWell(
-                    onTap: _isLoading ? null : _resetPassword,
-                    child: const Text(
-                      'Forgot Password?',
-                      style: TextStyle(color: Colors.blue),
+                  child: TextButton(
+                    onPressed: _isLoading ? null : _resetPassword,
+                    child: Text(
+                      'Forgot password?',
+                      style: TextStyle(color: tokens.textSecondary),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20.0),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _signIn,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      foregroundColor: Colors.white,
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.0,
-                            ),
-                          )
-                        : const Text('Sign In'),
-                  ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: _isLoading ? null : _signIn,
+                  child: _isLoading
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: tokens.onAccent,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text('Sign In'),
                 ),
-                const SizedBox(height: 20.0),
+                const SizedBox(height: 20),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       "Don't have an account?",
-                      style: TextStyle(fontSize: 16.0),
+                      style: TextStyle(color: tokens.textSecondary),
                     ),
-                    InkWell(
-                      onTap: () {
+                    TextButton(
+                      onPressed: () {
                         Navigator.pushReplacement(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => SignUp(services: widget.services),
+                            builder: (context) => SignUp(
+                              services: widget.services,
+                              themeController: widget.themeController,
+                            ),
                           ),
                         );
                       },
-                      child: const Text(
-                        ' Sign Up',
-                        style: TextStyle(
-                          fontSize: 16.0,
-                          color: Colors.blue,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      child: const Text('Sign Up'),
                     ),
                   ],
                 ),
