@@ -1,7 +1,37 @@
-build
-ios/Pods
-ios/Flutter
-andriod/.gradle
-andriod/app/build
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
 
-.vscode
+# Environment & Firebase Secrets
+.env
+.env.*
+!.env.example
+**/google-services.json
+**/GoogleService-Info.plist
+lib/firebase_options.dart
+
+# Android
+android/.gradle/
+android/app/build/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# iOS / macOS
+ios/Pods/
+ios/Flutter/
+ios/.symlinks/
+macos/Flutter/ephemeral/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
